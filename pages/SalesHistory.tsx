@@ -1273,7 +1273,7 @@ export const SalesHistory: React.FC = () => {
                               <p className="text-xs text-slate-500">{new Date(t.date).toLocaleDateString()} {new Date(t.date).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</p>
                           </div>
                           <div className="text-right">
-                              <p className="font-black text-slate-800 dark:text-white">${t.total.toFixed(2)}</p>
+                              <p className="font-black text-slate-800 dark:text-white tabular-nums">${t.total.toFixed(2)}</p>
                               <p className="text-[10px] uppercase text-slate-400 font-bold">{getPaymentLabel(t.paymentMethod)}</p>
                           </div>
                       </div>
@@ -1329,7 +1329,7 @@ export const SalesHistory: React.FC = () => {
                     onClick={() => handleOpenDetail(t)}
                     className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer group"
                   >
-                    <td className="px-6 py-4 text-sm font-mono text-slate-500 dark:text-slate-400">#{t.id}</td>
+                    <td className="px-6 py-4 text-sm font-mono text-slate-500 dark:text-slate-400 tabular-nums">#{t.id}</td>
                     <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-400">
                       {new Date(t.date).toLocaleDateString()}
                       <span className="text-xs text-slate-400 block">{new Date(t.date).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>

@@ -517,19 +517,19 @@ export const POS: React.FC = () => {
                         ))}
                     </div>
                     {/* Padding for bottom bar on mobile */}
-                    <div className="h-16 md:hidden"></div>
+                    <div className="h-32 md:hidden"></div>
                 </div>
 
-                {/* Mobile Bottom Bar (Catalog View) */}
+                {/* Mobile Bottom Bar (Catalog View - sits cleanly above Mobile Bottom Tab Bar) */}
                 {mobileTab === 'CATALOG' && (
-                    <div className="md:hidden fixed bottom-0 left-0 right-0 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 p-4 z-30 flex items-center justify-between shadow-xl-up pb-safe">
+                    <div className="md:hidden fixed bottom-[62px] left-0 right-0 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-4 py-3 z-30 flex items-center justify-between shadow-lg">
                         <div className="flex flex-col">
-                            <span className="text-xs text-slate-500">{totalItems} productos</span>
-                            <span className="text-xl font-black text-slate-800 dark:text-white">${total.toFixed(2)}</span>
+                            <span className="text-xs text-slate-500 tabular-nums">{totalItems} productos</span>
+                            <span className="text-xl font-black text-slate-800 dark:text-white tabular-nums">${total.toFixed(2)}</span>
                         </div>
                         <button 
                             onClick={() => setMobileTab('CART')}
-                            className="bg-indigo-600 text-white px-6 py-3 rounded-xl font-bold flex items-center gap-2 shadow-lg shadow-indigo-200 dark:shadow-none active:scale-95 transition-transform"
+                            className="bg-indigo-600 text-white px-6 py-2.5 rounded-xl font-bold flex items-center gap-2 shadow-md active:scale-95 transition-transform"
                         >
                             Ver Carrito <ArrowRight className="w-5 h-5" />
                         </button>
@@ -671,14 +671,14 @@ export const POS: React.FC = () => {
                     {cart.length === 0 && (<div className="text-center py-20 text-slate-400 flex flex-col items-center"><ShoppingCart className="w-16 h-16 mb-4 opacity-20" /><p className="font-medium">Carrito vacío</p><p className="text-sm mt-1">Agrega productos para comenzar</p></div>)}
                 </div>
 
-                <div className="p-6 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 shadow-[0_-4px_10px_-1px_rgba(0,0,0,0.05)] z-20 pb-safe">
+                <div className="p-6 bg-white dark:bg-slate-900 border-t border-slate-100 dark:border-slate-800 shadow-[0_-4px_10px_-1px_rgba(0,0,0,0.05)] z-20 pb-20 md:pb-6">
                     <div className="space-y-1 mb-4 px-1 text-xs text-slate-500 dark:text-slate-400">
-                        <div className="flex justify-between"><span>Subtotal</span><span className="font-medium">${subtotal.toFixed(2)}</span></div>
-                        <div className="flex justify-between items-center py-1"><div className="flex items-center gap-1"><span className="flex items-center gap-1.5 font-bold text-slate-600 dark:text-slate-300"><Percent className="w-3.5 h-3.5"/> Desc.</span><select className="bg-transparent border-none text-xs outline-none text-indigo-600 font-bold cursor-pointer" value={discountType} onChange={(e) => setDiscountType(e.target.value as any)}><option value="PERCENT">%</option><option value="FIXED">$</option></select></div><input type="number" min="0" value={discountValue} onChange={(e) => setDiscountValue(e.target.value)} className="w-16 text-right border-b border-slate-200 bg-transparent outline-none focus:border-indigo-500 text-red-500 font-bold"/></div>
-                        {settings.enableTax && (<div className="flex justify-between"><span>Impuestos Totales</span><span className="font-medium">${taxAmount.toFixed(2)}</span></div>)}
-                        <div className="flex justify-between items-center py-1"><span className="flex items-center gap-1.5 font-bold text-slate-600 dark:text-slate-300"><Truck className="w-3.5 h-3.5"/> Envío</span><div className="relative w-20"><span className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400">$</span><input type="number" min="0" value={shippingCost} onChange={(e) => setShippingCost(e.target.value)} className="w-full pl-5 pr-2 py-1 text-right border border-slate-200 rounded-md dark:bg-slate-800 dark:border-slate-700 outline-none focus:border-indigo-500 text-slate-800 dark:text-white font-bold" placeholder="0" /></div></div>
+                        <div className="flex justify-between"><span>Subtotal</span><span className="font-medium tabular-nums">${subtotal.toFixed(2)}</span></div>
+                        <div className="flex justify-between items-center py-1"><div className="flex items-center gap-1"><span className="flex items-center gap-1.5 font-bold text-slate-600 dark:text-slate-300"><Percent className="w-3.5 h-3.5"/> Desc.</span><select className="bg-transparent border-none text-xs outline-none text-indigo-600 font-bold cursor-pointer" value={discountType} onChange={(e) => setDiscountType(e.target.value as any)}><option value="PERCENT">%</option><option value="FIXED">$</option></select></div><input type="number" min="0" value={discountValue} onChange={(e) => setDiscountValue(e.target.value)} className="w-16 text-right border-b border-slate-200 bg-transparent outline-none focus:border-indigo-500 text-red-500 font-bold tabular-nums"/></div>
+                        {settings.enableTax && (<div className="flex justify-between"><span>Impuestos Totales</span><span className="font-medium tabular-nums">${taxAmount.toFixed(2)}</span></div>)}
+                        <div className="flex justify-between items-center py-1"><span className="flex items-center gap-1.5 font-bold text-slate-600 dark:text-slate-300"><Truck className="w-3.5 h-3.5"/> Envío</span><div className="relative w-20"><span className="absolute left-2 top-1/2 -translate-y-1/2 text-slate-400">$</span><input type="number" min="0" value={shippingCost} onChange={(e) => setShippingCost(e.target.value)} className="w-full pl-5 pr-2 py-1 text-right border border-slate-200 rounded-md dark:bg-slate-800 dark:border-slate-700 outline-none focus:border-indigo-500 text-slate-800 dark:text-white font-bold tabular-nums" placeholder="0" /></div></div>
                     </div>
-                    <div className="flex justify-between items-end mb-4"><div><p className="text-sm text-slate-500 dark:text-slate-400 font-medium">Total a Pagar</p><h3 className="text-3xl font-black text-slate-900 dark:text-white leading-none">${total.toFixed(2)}</h3></div>
+                    <div className="flex justify-between items-end mb-4"><div><p className="text-sm text-slate-500 dark:text-slate-400 font-medium">Total a Pagar</p><h3 className="text-3xl font-black text-slate-900 dark:text-white leading-none tabular-nums">${total.toFixed(2)}</h3></div>
                     <button onClick={handleCheckStock} disabled={cart.length === 0} className="bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 dark:disabled:bg-slate-700 text-white px-8 py-3 rounded-xl font-bold shadow-lg shadow-indigo-200 dark:shadow-none transition-all flex items-center gap-2">Cobrar <ArrowRight className="w-5 h-5" /></button></div>
                 </div>
             </div>

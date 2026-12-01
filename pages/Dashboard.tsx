@@ -99,7 +99,7 @@ export const Dashboard: React.FC<{ setView: (view: any) => void }> = ({ setView 
           {/* Featured Stats */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8 animate-[slideUp_0.35s_ease-out]">
               {/* Sales Card */}
-              <div className="bg-gradient-to-br from-indigo-600 to-violet-700 rounded-3xl p-6 text-white shadow-xl shadow-indigo-200 dark:shadow-none relative overflow-hidden group hover:-translate-y-1 transition-all duration-300">
+              <div className="bg-gradient-to-br from-indigo-600 to-emerald-800 rounded-3xl p-6 text-white shadow-xl shadow-indigo-900/15 dark:shadow-none relative overflow-hidden group hover:-translate-y-1 transition-all duration-300">
                   <div className="absolute right-0 top-0 p-6 opacity-10 group-hover:scale-110 transition-transform duration-500">
                       <DollarSign className="w-32 h-32" />
                   </div>
@@ -108,7 +108,7 @@ export const Dashboard: React.FC<{ setView: (view: any) => void }> = ({ setView 
                           <TrendingUp className="w-6 h-6 text-white" />
                       </div>
                       <p className="text-indigo-100 font-medium mb-1">Ventas Hoy</p>
-                      <h3 className="text-4xl font-black tracking-tight">${todaysSales.toFixed(2)}</h3>
+                      <h3 className="text-4xl font-black tracking-tight tabular-nums">${todaysSales.toFixed(2)}</h3>
                       <div className="mt-4 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-xs font-medium backdrop-blur-md">
                           <ShoppingCart className="w-3 h-3" /> {todaysTransactions.length} tickets
                       </div>
@@ -180,8 +180,8 @@ export const Dashboard: React.FC<{ setView: (view: any) => void }> = ({ setView 
                         <AreaChart data={chartData}>
                         <defs>
                             <linearGradient id="colorSales" x1="0" y1="0" x2="0" y2="1">
-                            <stop offset="5%" stopColor="#6366f1" stopOpacity={0.3}/>
-                            <stop offset="95%" stopColor="#6366f1" stopOpacity={0}/>
+                            <stop offset="5%" stopColor="#0F6E56" stopOpacity={0.3}/>
+                            <stop offset="95%" stopColor="#0F6E56" stopOpacity={0}/>
                             </linearGradient>
                         </defs>
                         <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={isDark ? '#1e293b' : '#e2e8f0'} />
@@ -190,9 +190,9 @@ export const Dashboard: React.FC<{ setView: (view: any) => void }> = ({ setView 
                         <Tooltip 
                             formatter={(value: any) => [`$${Number(value || 0).toFixed(2)}`, 'Ventas']}
                             contentStyle={{borderRadius: '12px', border: 'none', backgroundColor: isDark ? '#0f172a' : '#ffffff', color: isDark ? '#f8fafc' : '#0f172a', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', padding: '12px'}}
-                            cursor={{stroke: '#6366f1', strokeWidth: 1, strokeDasharray: '5 5'}}
+                            cursor={{stroke: '#0F6E56', strokeWidth: 1, strokeDasharray: '5 5'}}
                         />
-                        <Area type="monotone" dataKey="sales" stroke="#6366f1" strokeWidth={3} fillOpacity={1} fill="url(#colorSales)" />
+                        <Area type="monotone" dataKey="sales" stroke="#0F6E56" strokeWidth={3} fillOpacity={1} fill="url(#colorSales)" />
                         </AreaChart>
                     </ResponsiveContainer>
                   </div>

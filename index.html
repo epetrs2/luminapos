@@ -10,7 +10,7 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="LuminaPOS">
-    <meta name="theme-color" content="#0f172a">
+    <meta name="theme-color" content="#0F2A22">
     
     <title>LuminaPOS - Sistema de Venta Inteligente</title>
     
@@ -22,9 +22,25 @@
         theme: {
           extend: {
             colors: {
+              indigo: {
+                50: '#ECFDF5',
+                100: '#D1FAE5',
+                200: '#A7F3D0',
+                300: '#6EE7B7',
+                400: '#34D399',
+                500: '#10896C',
+                600: '#0F6E56',
+                700: '#0B5542',
+                800: '#094335',
+                900: '#063529',
+                950: '#032018',
+              },
               slate: {
-                850: '#1e293b',
-                950: '#020617',
+                50: '#F7F6F2',
+                100: '#EFECE6',
+                850: '#16201D',
+                900: '#111917',
+                950: '#0B100E',
               }
             },
             keyframes: {
@@ -71,21 +87,25 @@
         }
       }
     </script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <!-- HTML5-QRCode Library for scanning -->
     <script src="https://unpkg.com/html5-qrcode" type="text/javascript"></script>
     <style>
-      body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
-      .dark body { background-color: #0f172a; }
+      body { font-family: 'Plus Jakarta Sans', 'Inter', sans-serif; background-color: #F7F6F2; -webkit-tap-highlight-color: transparent; }
+      .dark body { background-color: #0B100E; }
+
+      .tabular-nums { font-variant-numeric: tabular-nums; }
+      .pb-safe { padding-bottom: max(0.75rem, env(safe-area-inset-bottom)); }
+      :focus-visible { outline: 2px solid #0F6E56; outline-offset: 2px; }
       
       /* Custom Scrollbar */
-      .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+      .custom-scrollbar::-webkit-scrollbar { width: 5px; height: 5px; }
       .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-      .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+      .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
       .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
       
-      .dark .custom-scrollbar::-webkit-scrollbar-thumb { background: #475569; }
-      .dark .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #64748b; }
+      .dark .custom-scrollbar::-webkit-scrollbar-thumb { background: #334155; }
+      .dark .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #475569; }
 
       /* Inputs Reset (preserve native checkboxes and radios) */
       input:not([type="checkbox"]):not([type="radio"]), select, textarea, button {

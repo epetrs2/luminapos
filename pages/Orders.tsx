@@ -314,8 +314,9 @@ export const Orders: React.FC<OrdersProps> = ({ setView }) => {
     // Scanner State
     const [isScannerOpen, setIsScannerOpen] = useState(false);
 
-    // Desktop DnD State
+    // Desktop DnD State & Mobile Column Tabs
     const [dragOverColumn, setDragOverColumn] = useState<string | null>(null);
+    const [mobileColumn, setMobileColumn] = useState<'PENDING' | 'IN_PROGRESS' | 'READY'>('PENDING');
 
     // --- ZERO-LATENCY MOBILE DRAG ENGINE ---
     const scrollContainerRef = useRef<HTMLDivElement>(null);
@@ -994,30 +995,57 @@ export const Orders: React.FC<OrdersProps> = ({ setView }) => {
                 </div>
 
                 {activeTab === 'LIST' && (
-                    <div className="flex-1 overflow-x-auto pb-6 -mx-4 px-4 md:mx-0 md:px-0" ref={scrollContainerRef}>
-                        <div className="flex gap-6 min-w-[90vw] md:min-w-[1000px] h-full snap-x snap-mandatory">
-                            {['PENDING', 'IN_PROGRESS', 'READY'].map(status => {
-                                const title = status === 'PENDING' ? 'Pendientes' : status === 'IN_PROGRESS' ? 'En Producción' : 'Listos / Por Entregar';
-                                const colorClass = status === 'PENDING' ? 'border-yellow-400' : status === 'IN_PROGRESS' ? 'border-blue-500' : 'border-emerald-500';
-                                const badgeColor = status === 'PENDING' ? 'bg-yellow-400' : status === 'IN_PROGRESS' ? 'bg-blue-500' : 'bg-emerald-500';
-                                const columnOrders = activeOrders.filter(o => o.status === status);
-                                const isDesktopOver = dragOverColumn === status;
-
+                    <>
+                        {/* Mobile Column Selector with Live Counts (eliminates empty-looking horizontal board on phone) */}
+                        <div className="md:hidden grid grid-cols-3 gap-1.5 mb-4 bg-white dark:bg-slate-900 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
+                            {([
+                                { id: 'PENDING', label: 'Pendientes', dot: 'bg-yellow-400' },
+                                { id: 'IN_PROGRESS', label: 'Producción', dot: 'bg-blue-500' },
+                                { id: 'READY', label: 'Listos', dot: 'bg-emerald-500' },
+                            ] as const).map(col => {
+                                const count = activeOrders.filter(o => o.status === col.id).length;
+                                const isSel = mobileColumn === col.id;
                                 return (
-                                    <div 
-                                        key={status}
-                                        data-column-status={status}
-                                        className={`flex-1 min-w-[85vw] md:min-w-0 flex flex-col rounded-2xl border transition-all duration-200 snap-center backdrop-blur-sm ${isDesktopOver ? 'bg-indigo-50 border-indigo-400' : 'bg-slate-100/50 dark:bg-slate-900/30 border-slate-200/60 dark:border-slate-800'}`}
-                                        onDragOver={(e) => handleDragOver(e, status)}
-                                        onDrop={(e) => handleDrop(e, status)}
-                                        onDragLeave={handleDragLeave}
+                                    <button
+                                        key={col.id}
+                                        onClick={() => setMobileColumn(col.id)}
+                                        className={`flex items-center justify-center gap-1.5 py-2 px-2 rounded-xl text-xs font-bold transition-all ${isSel ? 'bg-indigo-600 text-white shadow-sm' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'}`}
                                     >
+                                        <span className={`w-2 h-2 rounded-full shrink-0 ${isSel ? 'bg-white' : col.dot}`} />
+                                        <span className="truncate">{col.label}</span>
+                                        <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black tabular-nums ${isSel ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500'}`}>
+                                            {count}
+                                        </span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        <div className="flex-1 overflow-x-auto pb-24 md:pb-6 -mx-4 px-4 md:mx-0 md:px-0" ref={scrollContainerRef}>
+                            <div className="flex flex-col md:flex-row gap-6 md:min-w-[1000px] h-full">
+                                {['PENDING', 'IN_PROGRESS', 'READY'].map(status => {
+                                    const title = status === 'PENDING' ? 'Pendientes' : status === 'IN_PROGRESS' ? 'En Producción' : 'Listos / Por Entregar';
+                                    const colorClass = status === 'PENDING' ? 'border-yellow-400' : status === 'IN_PROGRESS' ? 'border-blue-500' : 'border-emerald-500';
+                                    const badgeColor = status === 'PENDING' ? 'bg-yellow-400' : status === 'IN_PROGRESS' ? 'bg-blue-500' : 'bg-emerald-500';
+                                    const columnOrders = activeOrders.filter(o => o.status === status);
+                                    const isDesktopOver = dragOverColumn === status;
+                                    const isMobileActive = mobileColumn === status;
+
+                                    return (
+                                        <div 
+                                            key={status}
+                                            data-column-status={status}
+                                            className={`${isMobileActive ? 'flex' : 'hidden md:flex'} w-full md:flex-1 flex-col rounded-2xl border transition-all duration-200 backdrop-blur-sm ${isDesktopOver ? 'bg-indigo-50 border-indigo-400' : 'bg-slate-100/60 dark:bg-slate-900/30 border-slate-200/70 dark:border-slate-800'}`}
+                                            onDragOver={(e) => handleDragOver(e, status)}
+                                            onDrop={(e) => handleDrop(e, status)}
+                                            onDragLeave={handleDragLeave}
+                                        >
                                         <div className="p-4 border-b flex justify-between items-center rounded-t-2xl bg-slate-100 dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 pointer-events-none">
                                             <div className="flex items-center gap-2">
                                                 <div className={`w-3 h-3 rounded-full ${badgeColor} shadow-sm`}></div>
                                                 <h3 className="font-bold text-slate-700 dark:text-slate-200">{title}</h3>
                                             </div>
-                                            <span className="bg-white dark:bg-slate-800 text-slate-500 text-xs font-bold px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700">{columnOrders.length}</span>
+                                            <span className="bg-white dark:bg-slate-800 text-slate-500 text-xs font-bold px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 tabular-nums">{columnOrders.length}</span>
                                         </div>
                                         <div className="p-3 space-y-3 flex-1 overflow-y-auto custom-scrollbar min-h-[200px]">
                                             {columnOrders.map(order => (
@@ -1055,6 +1083,7 @@ export const Orders: React.FC<OrdersProps> = ({ setView }) => {
                             })}
                         </div>
                     </div>
+                    </>
                 )}
 
                 {/* Print Selection Modal */}

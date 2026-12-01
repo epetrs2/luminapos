@@ -31,12 +31,12 @@ export const NotificationSystem: React.FC = () => {
     };
 
     return (
-        <div className="fixed bottom-4 right-4 z-[200] flex flex-col gap-3 w-full max-w-sm px-4 md:px-0">
+        <div className="fixed bottom-20 md:bottom-5 right-3 md:right-5 z-[200] flex flex-col gap-3 w-[calc(100%-1.5rem)] max-w-sm">
             {toasts.map(toast => (
                 <div 
                     key={toast.id}
                     className={`
-                        flex items-start gap-3 p-4 rounded-lg shadow-xl border border-slate-100 dark:border-slate-700
+                        flex items-start gap-3 p-4 rounded-2xl shadow-2xl backdrop-blur-md border border-slate-200/80 dark:border-slate-700
                         animate-[slideInRight_0.3s_ease-out]
                         ${getBgColor(toast.type)} ${getBorderColor(toast.type)}
                     `}

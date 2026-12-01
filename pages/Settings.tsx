@@ -565,7 +565,7 @@ export const Settings: React.FC = () => {
             <p className="text-slate-500 dark:text-slate-400 mt-1">Personaliza la identidad y funcionamiento de tu negocio.</p>
           </div>
           
-          <button onClick={handleSave} className="fixed bottom-6 right-6 md:static z-50 flex items-center gap-2 bg-slate-900 hover:bg-slate-800 dark:bg-indigo-600 dark:hover:bg-indigo-700 text-white px-6 py-3 rounded-xl font-bold shadow-xl shadow-slate-300 dark:shadow-none transition-all active:scale-95">
+          <button onClick={handleSave} className="w-full md:w-auto flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-6 py-3 rounded-xl font-bold shadow-md transition-all active:scale-95">
              <Save className="w-5 h-5" /> Guardar Todo
           </button>
         </div>
@@ -1081,18 +1081,18 @@ export const Settings: React.FC = () => {
                             Base de Datos Sólida (Supabase PostgreSQL)
                         </h3>
 
-                        <div className={`p-4 rounded-2xl border flex items-center gap-4 mb-5 ${supabaseReady ? 'bg-emerald-50 border-emerald-200 dark:bg-emerald-900/20 dark:border-emerald-800' : 'bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-700'}`}>
-                            <div className={`p-3 rounded-full ${supabaseReady ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-200 text-slate-500'}`}>
+                        <div className={`p-4 rounded-2xl border flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4 mb-5 ${supabaseReady ? 'bg-emerald-50 border-emerald-200 dark:bg-emerald-900/20 dark:border-emerald-800' : 'bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-700'}`}>
+                            <div className={`p-3 rounded-full shrink-0 ${supabaseReady ? 'bg-emerald-100 text-emerald-600' : 'bg-slate-200 text-slate-500'}`}>
                                 <Database className="w-6 h-6" />
                             </div>
-                            <div className="flex-1">
-                                <h4 className="font-bold text-slate-800 dark:text-white">
+                            <div className="flex-1 min-w-0">
+                                <h4 className="font-bold text-slate-800 dark:text-white truncate">
                                     {!supabaseReady ? 'Supabase No Configurado' : sbUserEmail ? `Conectado como ${sbUserEmail}` : 'Supabase Configurado (Inicia sesión para sincronizar)'}
                                 </h4>
-                                <p className="text-xs text-slate-500">{supabaseStatus || (supabaseReady ? 'Listo para sincronizar Web, macOS y Android en tiempo real.' : 'Configura VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY en .env / Vercel.')}</p>
+                                <p className="text-xs text-slate-500 break-words">{supabaseStatus || (supabaseReady ? 'Listo para sincronizar Web, macOS y Android en tiempo real.' : 'Configura VITE_SUPABASE_URL y VITE_SUPABASE_ANON_KEY en .env / Vercel.')}</p>
                             </div>
                             {sbUserEmail && (
-                                <button onClick={handleSupabaseLogout} className="px-3 py-1.5 text-xs font-bold rounded-lg bg-red-100 text-red-700 hover:bg-red-200">
+                                <button onClick={handleSupabaseLogout} className="shrink-0 px-3 py-1.5 text-xs font-bold rounded-lg bg-red-100 text-red-700 hover:bg-red-200 transition-colors">
                                     Salir
                                 </button>
                             )}

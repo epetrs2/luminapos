@@ -1,6 +1,6 @@
 
 import React, { useState } from 'react';
-import { LayoutDashboard, ShoppingCart, Package, DollarSign, PieChart, Store, Users, Truck, History, Settings, LogOut, Shield, Menu, X, ClipboardList, Cloud, CloudOff, RefreshCw, AlertCircle, Bluetooth } from 'lucide-react';
+import { LayoutDashboard, ShoppingCart, Package, DollarSign, PieChart, Store, Users, Truck, History, Settings, LogOut, Shield, Menu, X, ClipboardList, Cloud, CloudOff, RefreshCw, AlertCircle, Bluetooth, Lock, EyeOff } from 'lucide-react';
 import { AppView } from '../types';
 import { useStore } from './StoreContext';
 import { isSupabaseConfigured } from '../services/supabaseClient';
@@ -8,9 +8,12 @@ import { isSupabaseConfigured } from '../services/supabaseClient';
 interface SidebarProps {
   currentView: AppView;
   setView: (view: AppView) => void;
+  privacyMode?: boolean;
+  onTogglePrivacy?: () => void;
+  onLockApp?: () => void;
 }
 
-export const Sidebar: React.FC<SidebarProps> = ({ currentView, setView }) => {
+export const Sidebar: React.FC<SidebarProps> = ({ currentView, setView, privacyMode, onTogglePrivacy, onLockApp }) => {
   const { products, settings, currentUser, logout, isSyncing, hasPendingChanges, pullFromCloud, syncFromSupabase, notify, btDevice, connectBtPrinter, disconnectBtPrinter } = useStore();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isSbRefreshing, setIsSbRefreshing] = useState(false);
@@ -80,29 +83,34 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentView, setView }) => {
 
   return (
     <>
-      <div className="md:hidden fixed top-0 left-0 right-0 h-16 bg-slate-900 z-[60] flex items-center justify-between px-4 shadow-md">
-         <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded bg-white/10 flex items-center justify-center overflow-hidden">
+      <div className="md:hidden fixed top-0 left-0 right-0 h-16 bg-[#0E1F1A] border-b border-white/10 z-[60] flex items-center justify-between px-4 shadow-md">
+         <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center overflow-hidden shrink-0">
                 {settings.logo ? <img src={settings.logo} alt="Logo" className="w-full h-full object-contain rounded" /> : <Store className="w-5 h-5 text-white" />}
             </div>
             <span className="font-bold text-white truncate">{settings.name}</span>
          </div>
-         <div className="flex items-center gap-1">
+         <div className="flex items-center gap-1 shrink-0">
              <button
                  onClick={handleQuickBluetooth}
                  aria-label={btDevice ? `Impresora conectada: ${btDevice.name}` : 'Conectar Impresora Bluetooth'}
                  title={btDevice ? `Conectada: ${btDevice.name}` : 'Conectar Impresora Bluetooth'}
-                 className={`p-3 rounded-lg active:scale-95 transition-transform ${btDevice ? 'text-emerald-400 bg-emerald-500/10' : 'text-slate-400 hover:text-white hover:bg-white/10'}`}
+                 className={`p-2.5 rounded-lg active:scale-95 transition-transform ${btDevice ? 'text-emerald-400 bg-emerald-500/10' : 'text-slate-300 hover:text-white hover:bg-white/10'}`}
              >
                  <Bluetooth className="w-5 h-5" />
              </button>
              {cloudEnabled && (
-                 <button onClick={handleForceSync} disabled={busySyncing} aria-label="Sincronizar con Supabase" className={`p-3 text-indigo-300 hover:text-white hover:bg-white/10 rounded-lg active:scale-95 transition-transform ${busySyncing ? 'opacity-50' : ''}`}>
-                     <RefreshCw className={`w-6 h-6 ${busySyncing ? 'animate-spin' : ''}`} />
+                 <button onClick={handleForceSync} disabled={busySyncing} aria-label="Sincronizar con Supabase" className={`p-2.5 text-emerald-300 hover:text-white hover:bg-white/10 rounded-lg active:scale-95 transition-transform ${busySyncing ? 'opacity-50' : ''}`}>
+                     <RefreshCw className={`w-5 h-5 ${busySyncing ? 'animate-spin' : ''}`} />
                  </button>
              )}
-             <button onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} aria-label="Menú" className="p-3 text-white hover:bg-white/10 rounded-lg active:scale-95 transition-transform">
-                {isMobileMenuOpen ? <X className="w-7 h-7" /> : <Menu className="w-7 h-7" />}
+             {onLockApp && (
+                 <button onClick={onLockApp} aria-label="Bloquear pantalla" title="Bloquear pantalla" className="p-2.5 text-slate-300 hover:text-white hover:bg-white/10 rounded-lg active:scale-95 transition-transform">
+                     <Lock className="w-5 h-5" />
+                 </button>
+             )}
+             <button onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)} aria-label="Menú" className="p-2.5 text-white hover:bg-white/10 rounded-lg active:scale-95 transition-transform">
+                {isMobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
              </button>
          </div>
       </div>
@@ -111,8 +119,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentView, setView }) => {
         <div className="fixed inset-0 bg-black/50 z-40 md:hidden backdrop-blur-sm" onClick={() => setIsMobileMenuOpen(false)} />
       )}
 
-      <div className={`fixed top-0 left-0 h-screen bg-slate-900 text-white flex flex-col shadow-xl z-50 transition-transform duration-300 ease-in-out w-72 md:w-64 ${isMobileMenuOpen ? 'translate-x-0 pt-16' : '-translate-x-full pt-0'} md:translate-x-0 md:pt-0`}>
-        <div className="hidden md:flex p-6 items-center gap-3 border-b border-slate-700">
+      <div className={`fixed top-0 left-0 h-screen bg-[#0E1F1A] text-white flex flex-col shadow-xl border-r border-white/10 z-50 transition-transform duration-300 ease-in-out w-72 md:w-64 ${isMobileMenuOpen ? 'translate-x-0 pt-16' : '-translate-x-full pt-0'} md:translate-x-0 md:pt-0`}>
+        <div className="hidden md:flex p-6 items-center gap-3 border-b border-white/10">
             <div className="w-10 h-10 rounded-lg overflow-hidden bg-white/10 flex items-center justify-center shrink-0">
             {settings.logo ? <img src={settings.logo} alt="Logo" className="w-full h-full object-contain" /> : <Store className="w-6 h-6 text-white" />}
             </div>
@@ -174,20 +182,42 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentView, setView }) => {
             })}
         </nav>
 
-        <div className="p-4 border-t border-slate-800 space-y-2">
+        <div className="p-4 border-t border-white/10 space-y-2 pb-20 md:pb-4">
             <button
                 onClick={handleQuickBluetooth}
-                className={`w-full flex items-center justify-between px-4 py-3 rounded-xl transition-all duration-200 border ${btDevice ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20' : 'bg-slate-800/60 border-slate-700/60 text-slate-300 hover:bg-slate-800 hover:text-white'}`}
+                className={`w-full flex items-center justify-between px-4 py-3 rounded-xl transition-all duration-200 border ${btDevice ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400 hover:bg-emerald-500/20' : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10 hover:text-white'}`}
                 title={btDevice ? `Impresora conectada: ${btDevice.name}` : 'Conectar Impresora Bluetooth sin salir de tu pantalla'}
             >
                 <div className="flex items-center gap-3 min-w-0">
-                    <Bluetooth className={`w-5 h-5 shrink-0 ${btDevice ? 'text-emerald-400' : 'text-blue-400'}`} />
+                    <Bluetooth className={`w-5 h-5 shrink-0 ${btDevice ? 'text-emerald-400' : 'text-emerald-300'}`} />
                     <span className="font-medium text-sm truncate">{btDevice ? (btDevice.name || 'Impresora BT') : 'Conectar Impresora'}</span>
                 </div>
                 <span className={`w-2 h-2 rounded-full shrink-0 ${btDevice ? 'bg-emerald-400' : 'bg-slate-600'}`} />
             </button>
+            {(onTogglePrivacy || onLockApp) && (
+                <div className="grid grid-cols-2 gap-2">
+                    {onTogglePrivacy && (
+                        <button
+                            onClick={onTogglePrivacy}
+                            className={`flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-all border ${privacyMode ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-white/5 border-white/10 text-slate-300 hover:bg-white/10 hover:text-white'}`}
+                            title="Modo Privacidad (Ocultar Pantalla)"
+                        >
+                            <EyeOff className="w-3.5 h-3.5" /> Privacidad
+                        </button>
+                    )}
+                    {onLockApp && (
+                        <button
+                            onClick={onLockApp}
+                            className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10 hover:text-white transition-all"
+                            title="Bloquear Pantalla"
+                        >
+                            <Lock className="w-3.5 h-3.5" /> Bloquear
+                        </button>
+                    )}
+                </div>
+            )}
             {isAdmin && (
-                <button onClick={() => handleNavClick(AppView.SETTINGS)} className={`w-full flex items-center gap-3 px-4 py-4 md:py-3 rounded-xl transition-all duration-200 group ${currentView === AppView.SETTINGS ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/50' : 'text-slate-400 hover:bg-slate-800 hover:text-white'}`}>
+                <button onClick={() => handleNavClick(AppView.SETTINGS)} className={`w-full flex items-center gap-3 px-4 py-4 md:py-3 rounded-xl transition-all duration-200 group ${currentView === AppView.SETTINGS ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/50' : 'text-slate-400 hover:bg-white/5 hover:text-white'}`}>
                 <Settings className={`w-6 h-6 md:w-5 md:h-5 ${currentView === AppView.SETTINGS ? 'text-white' : 'text-slate-400 group-hover:text-white'}`} />
                 <span className="font-medium text-base md:text-sm">Configuración</span>
                 </button>
@@ -198,6 +228,44 @@ export const Sidebar: React.FC<SidebarProps> = ({ currentView, setView }) => {
             </button>
         </div>
       </div>
+
+      {/* Mobile Bottom Tab Bar for 1-Tap Field Delivery Workflow */}
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white/95 dark:bg-[#111917]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 px-2 pt-1.5 pb-safe shadow-[0_-4px_20px_-4px_rgba(0,0,0,0.08)]">
+        <div className="flex items-center justify-around">
+          {[
+            { id: AppView.POS, label: 'POS', icon: ShoppingCart },
+            { id: AppView.ORDERS, label: 'Pedidos', icon: ClipboardList },
+            isManager
+              ? { id: AppView.HISTORY, label: 'Historial', icon: History }
+              : { id: AppView.CASH, label: 'Caja', icon: DollarSign },
+            { id: AppView.CUSTOMERS, label: 'Clientes', icon: Users },
+          ].map(tab => {
+            const TabIcon = tab.icon;
+            const active = currentView === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => handleNavClick(tab.id)}
+                className={`flex flex-col items-center justify-center py-1 px-3 rounded-xl min-w-[60px] transition-colors ${active ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'}`}
+              >
+                <div className={`p-1 rounded-lg transition-colors ${active ? 'bg-indigo-50 dark:bg-indigo-900/30' : ''}`}>
+                  <TabIcon className="w-5 h-5" />
+                </div>
+                <span className="text-[10px] font-bold mt-0.5 leading-none">{tab.label}</span>
+              </button>
+            );
+          })}
+          <button
+            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+            className={`flex flex-col items-center justify-center py-1 px-3 rounded-xl min-w-[60px] transition-colors ${isMobileMenuOpen ? 'text-indigo-600 dark:text-indigo-400' : 'text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'}`}
+          >
+            <div className={`p-1 rounded-lg transition-colors ${isMobileMenuOpen ? 'bg-indigo-50 dark:bg-indigo-900/30' : ''}`}>
+              <Menu className="w-5 h-5" />
+            </div>
+            <span className="text-[10px] font-bold mt-0.5 leading-none">Más</span>
+          </button>
+        </div>
+      </nav>
     </>
   );
 };

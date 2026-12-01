@@ -21,7 +21,7 @@ import { validatePasswordPolicy } from './utils/security';
 
 const SplashScreen: React.FC = () => {
     return (
-        <div className="fixed inset-0 z-50 bg-slate-900 flex flex-col items-center justify-center text-white animate-[fadeOut_0.5s_ease-in_forwards_2.5s]">
+        <div className="fixed inset-0 z-50 bg-[#0E1F1A] flex flex-col items-center justify-center text-white animate-[fadeOut_0.5s_ease-in_forwards_2.5s]">
             <div className="relative animate-[zoomIn_0.8s_ease-out_forwards]">
                 <div className="w-24 h-24 bg-white/10 backdrop-blur-xl rounded-3xl flex items-center justify-center mb-6 shadow-2xl border border-white/20">
                     <Store className="w-12 h-12 text-white" />
@@ -300,36 +300,24 @@ const MainApp: React.FC = () => {
         <div className={`relative min-h-screen bg-slate-50 dark:bg-slate-950 font-sans text-slate-900 dark:text-slate-100 transition-colors duration-200 ${isLoggingOut ? 'animate-[fadeOut_0.3s_ease-in_forwards]' : 'animate-[fadeIn_0.5s_ease-out]'}`}>
             {isPasswordRecoveryMode && <PasswordRecoveryModal />}
             {isAppLocked && <LockScreen />}
-            
-            {/* Quick Lock & Privacy Controls (Fixed Bottom Left for Accessibility) */}
-            <div className="fixed bottom-4 left-4 z-40 flex flex-col gap-2">
-                <button 
-                    onClick={() => setPrivacyMode(!privacyMode)}
-                    className={`p-3 rounded-full shadow-lg border transition-all ${privacyMode ? 'bg-indigo-600 text-white border-indigo-500' : 'bg-white dark:bg-slate-800 text-slate-400 border-slate-200 dark:border-slate-700 hover:text-slate-600 dark:hover:text-slate-200'}`}
-                    title="Modo Privacidad (Ocultar Pantalla)"
-                >
-                    {privacyMode ? <EyeOff className="w-5 h-5" /> : <Store className="w-5 h-5" />}
-                </button>
-                <button 
-                    onClick={manualLockApp}
-                    className="p-3 rounded-full bg-slate-800 text-white shadow-lg border border-slate-700 hover:bg-slate-700 transition-all active:scale-95"
-                    title="Bloquear Pantalla"
-                >
-                    <Lock className="w-5 h-5" />
-                </button>
-            </div>
 
             {/* Privacy Curtain Overlay */}
             {privacyMode && (
-                <div className="fixed inset-0 z-[100] bg-slate-900/95 backdrop-blur-md flex flex-col items-center justify-center text-white" onClick={() => setPrivacyMode(false)}>
-                    <EyeOff className="w-16 h-16 mb-4 text-slate-500" />
+                <div className="fixed inset-0 z-[100] bg-[#0E1F1A]/95 backdrop-blur-md flex flex-col items-center justify-center text-white" onClick={() => setPrivacyMode(false)}>
+                    <EyeOff className="w-16 h-16 mb-4 text-emerald-400/70" />
                     <h2 className="text-2xl font-bold">Modo Privacidad</h2>
-                    <p className="text-slate-400 mt-2 text-sm">Toca cualquier parte para volver</p>
+                    <p className="text-slate-300 mt-2 text-sm">Toca cualquier parte para volver</p>
                 </div>
             )}
 
-            <Sidebar currentView={currentView} setView={setCurrentView} />
-            <main className={`min-h-screen transition-all duration-300 ${privacyMode ? 'filter blur-sm brightness-50' : ''}`}>
+            <Sidebar
+                currentView={currentView}
+                setView={setCurrentView}
+                privacyMode={privacyMode}
+                onTogglePrivacy={() => setPrivacyMode(!privacyMode)}
+                onLockApp={manualLockApp}
+            />
+            <main className={`min-h-screen pb-20 md:pb-0 transition-all duration-300 ${privacyMode ? 'filter blur-sm brightness-50' : ''}`}>
                 {renderKeepAliveViews()}
             </main>
             <NotificationSystem />
