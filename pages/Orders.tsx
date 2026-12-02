@@ -55,13 +55,16 @@ const OrderCard = React.memo(({
                 <GripVertical className="w-6 h-6" /> 
             </div>
 
-            <div className="flex justify-between items-start mb-2 pr-10">
-                <div>
+            <div className="flex justify-between items-start mb-2 pr-8 gap-2">
+                <div className="min-w-0">
                     <h4 className="font-bold text-slate-800 dark:text-white text-sm line-clamp-1">{order.customerName}</h4>
-                    <p className="text-xs text-slate-500 font-mono">#{order.id}</p>
+                    <div className="flex items-center gap-2 mt-0.5">
+                        <p className="text-[11px] text-slate-400 font-mono">#{order.id}</p>
+                        <span className="text-xs font-black text-slate-700 dark:text-slate-200 tabular-nums">${order.total.toFixed(2)}</span>
+                    </div>
                 </div>
                 {order.priority === 'HIGH' && (
-                    <span className="bg-red-100 text-red-600 text-[10px] font-bold px-2 py-0.5 rounded-full animate-pulse">URGENTE</span>
+                    <span className="bg-red-100 dark:bg-red-900/40 text-red-600 dark:text-red-400 text-[10px] font-bold px-2 py-0.5 rounded-full animate-pulse shrink-0">URGENTE</span>
                 )}
             </div>
             
@@ -84,11 +87,27 @@ const OrderCard = React.memo(({
 
             <div className="flex items-center justify-between text-xs text-slate-400 border-t border-slate-100 dark:border-slate-700 pt-2 mb-3 pointer-events-none">
                 <span className="flex items-center gap-1" title="Fecha Creación"><Clock className="w-3 h-3"/> {new Date(order.date).toLocaleDateString(undefined, {month:'short', day:'numeric'})}</span>
-                {order.deliveryDate && (
-                    <span className={`font-bold flex items-center gap-1 ${new Date(order.deliveryDate) <= new Date() ? 'text-red-500' : 'text-indigo-500'}`} title="Fecha Entrega">
-                        <Timer className="w-3 h-3"/> {new Date(order.deliveryDate).toLocaleDateString(undefined, {month:'short', day:'numeric'})}
-                    </span>
-                )}
+                {order.deliveryDate && (() => {
+                    const delivery = new Date(order.deliveryDate + (order.deliveryDate.length === 10 ? 'T23:59:59' : ''));
+                    const nowDate = new Date();
+                    const todayKey = nowDate.toDateString();
+                    const tomorrow = new Date(nowDate);
+                    tomorrow.setDate(tomorrow.getDate() + 1);
+                    const isOverdue = delivery < nowDate && delivery.toDateString() !== todayKey;
+                    const isToday = delivery.toDateString() === todayKey;
+                    const isTomorrow = delivery.toDateString() === tomorrow.toDateString();
+                    const badgeStyle = isOverdue
+                        ? 'bg-red-100 dark:bg-red-900/40 text-red-700 dark:text-red-400'
+                        : isToday
+                        ? 'bg-amber-100 dark:bg-amber-900/40 text-amber-700 dark:text-amber-300'
+                        : 'text-indigo-500';
+                    const label = isOverdue ? 'Atrasado' : isToday ? 'Hoy' : isTomorrow ? 'Mañana' : delivery.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+                    return (
+                        <span className={`font-bold flex items-center gap-1 px-1.5 py-0.5 rounded-md ${badgeStyle}`} title="Fecha Entrega">
+                            <Timer className="w-3 h-3"/> {label}
+                        </span>
+                    );
+                })()}
             </div>
 
             <div className="flex justify-between items-center gap-2 mt-auto relative z-10">
@@ -276,7 +295,9 @@ interface OrdersProps {
 export const Orders: React.FC<OrdersProps> = ({ setView }) => {
     const { orders, products, customers, addOrder, updateOrder, updateOrderStatus, deleteOrder, settings, sendOrderToPOS, btDevice, sendBtData, notify, adjustStock } = useStore();
     // ... (state declarations remain same)
-    const [activeTab, setActiveTab] = useState<'LIST' | 'CREATE'>('LIST');
+    const [activeTab, setActiveTab] = useState<'LIST' | 'PRODUCTION' | 'CREATE'>('LIST');
+    const [boardSearch, setBoardSearch] = useState('');
+    const [boardFilter, setBoardFilter] = useState<'ALL' | 'URGENT' | 'DUE_TODAY'>('ALL');
     const [mobileCreateStep, setMobileCreateStep] = useState<'CATALOG' | 'DETAILS'>('CATALOG');
     
     // Create Order State
@@ -333,6 +354,103 @@ export const Orders: React.FC<OrdersProps> = ({ setView }) => {
     const activeOrders = useMemo(() => 
         orders.filter(o => o.status !== 'COMPLETED').sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()), 
     [orders]);
+
+    const isOrderDueTodayOrOverdue = useCallback((order: Order) => {
+        if (!order.deliveryDate) return false;
+        const delivery = new Date(order.deliveryDate + (order.deliveryDate.length === 10 ? 'T23:59:59' : ''));
+        const now = new Date();
+        return delivery <= now || delivery.toDateString() === now.toDateString();
+    }, []);
+
+    const filteredActiveOrders = useMemo(() => {
+        const q = boardSearch.trim().toLowerCase();
+        return activeOrders.filter(o => {
+            if (boardFilter === 'URGENT' && o.priority !== 'HIGH') return false;
+            if (boardFilter === 'DUE_TODAY' && !isOrderDueTodayOrOverdue(o)) return false;
+            if (!q) return true;
+            return (
+                o.customerName.toLowerCase().includes(q) ||
+                o.id.toLowerCase().includes(q) ||
+                (o.notes || '').toLowerCase().includes(q) ||
+                o.items.some(i => i.name.toLowerCase().includes(q))
+            );
+        });
+    }, [activeOrders, boardSearch, boardFilter, isOrderDueTodayOrOverdue]);
+
+    const orderKPIs = useMemo(() => {
+        const totalValue = activeOrders.reduce((s, o) => s + o.total, 0);
+        const dueTodayCount = activeOrders.filter(isOrderDueTodayOrOverdue).length;
+        const inProgressOrders = activeOrders.filter(o => o.status === 'IN_PROGRESS');
+        const inProgressUnits = inProgressOrders.reduce((s, o) => s + o.items.reduce((is, i) => is + i.quantity, 0), 0);
+        const readyOrders = activeOrders.filter(o => o.status === 'READY');
+        const readyValue = readyOrders.reduce((s, o) => s + o.total, 0);
+        return {
+            activeCount: activeOrders.length,
+            totalValue,
+            dueTodayCount,
+            inProgressCount: inProgressOrders.length,
+            inProgressUnits,
+            readyCount: readyOrders.length,
+            readyValue
+        };
+    }, [activeOrders, isOrderDueTodayOrOverdue]);
+
+    // Live Consolidated Production Demand (PENDING + IN_PROGRESS orders vs Warehouse Stock)
+    const productionDemand = useMemo(() => {
+        const demandMap = new Map<string, {
+            key: string;
+            productId: string;
+            variantId?: string;
+            name: string;
+            variantName?: string;
+            requested: number;
+            stock: number;
+            toProduce: number;
+            orders: { id: string; customerName: string; qty: number; status: Order['status'] }[];
+        }>();
+
+        activeOrders
+            .filter(o => o.status === 'PENDING' || o.status === 'IN_PROGRESS')
+            .forEach(order => {
+                order.items.forEach(item => {
+                    const key = `${item.id}::${item.variantId || ''}`;
+                    const existing = demandMap.get(key);
+                    if (existing) {
+                        existing.requested += item.quantity;
+                        existing.orders.push({ id: order.id, customerName: order.customerName, qty: item.quantity, status: order.status });
+                    } else {
+                        const prod = products.find(p => p.id === item.id);
+                        let stock = 0;
+                        if (prod) {
+                            if (item.variantId && prod.variants) {
+                                const v = prod.variants.find(vr => vr.id === item.variantId);
+                                stock = v ? v.stock : 0;
+                            } else {
+                                stock = prod.stock;
+                            }
+                        }
+                        demandMap.set(key, {
+                            key,
+                            productId: item.id,
+                            variantId: item.variantId,
+                            name: item.name,
+                            variantName: item.variantName,
+                            requested: item.quantity,
+                            stock: Math.max(0, stock),
+                            toProduce: 0,
+                            orders: [{ id: order.id, customerName: order.customerName, qty: item.quantity, status: order.status }]
+                        });
+                    }
+                });
+            });
+
+        return Array.from(demandMap.values())
+            .map(row => ({
+                ...row,
+                toProduce: Math.max(0, Number((row.requested - row.stock).toFixed(3)))
+            }))
+            .sort((a, b) => b.toProduce - a.toProduce || b.requested - a.requested);
+    }, [activeOrders, products]);
     
     const sellableProducts = useMemo(() =>
         products.filter(p => p.type !== 'SUPPLY' && p.isActive !== false),
@@ -998,22 +1116,99 @@ export const Orders: React.FC<OrdersProps> = ({ setView }) => {
                             </>
                         )}
                         <div className="flex bg-white dark:bg-slate-900 rounded-xl p-1 shadow-sm border border-slate-200 dark:border-slate-800 w-full md:w-auto">
-                            <button onClick={() => setActiveTab('LIST')} className={`flex-1 px-5 py-2.5 rounded-lg text-sm font-bold transition-all duration-200 whitespace-nowrap ${activeTab === 'LIST' ? 'bg-slate-800 text-white shadow-md' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'}`}>Tablero</button>
-                            <button onClick={() => setActiveTab('CREATE')} className={`flex-1 px-5 py-2.5 rounded-lg text-sm font-bold transition-all duration-200 flex items-center justify-center gap-2 whitespace-nowrap ${activeTab === 'CREATE' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'}`}><Plus className="w-4 h-4" /> Nuevo</button>
+                            <button onClick={() => setActiveTab('LIST')} className={`flex-1 px-4 py-2.5 rounded-lg text-sm font-bold transition-all duration-200 whitespace-nowrap ${activeTab === 'LIST' ? 'bg-slate-800 text-white shadow-md' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'}`}>Tablero</button>
+                            <button onClick={() => setActiveTab('PRODUCTION')} className={`flex-1 px-4 py-2.5 rounded-lg text-sm font-bold transition-all duration-200 flex items-center justify-center gap-1.5 whitespace-nowrap ${activeTab === 'PRODUCTION' ? 'bg-emerald-700 text-white shadow-md' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'}`}>
+                                <Layers className="w-4 h-4" /> Producción
+                                {productionDemand.filter(r => r.toProduce > 0).length > 0 && (
+                                    <span className={`px-1.5 py-0.5 rounded-md text-[10px] font-black ${activeTab === 'PRODUCTION' ? 'bg-white/20 text-white' : 'bg-orange-100 text-orange-700 dark:bg-orange-900/40 dark:text-orange-300'}`}>
+                                        {productionDemand.filter(r => r.toProduce > 0).length}
+                                    </span>
+                                )}
+                            </button>
+                            <button onClick={() => setActiveTab('CREATE')} className={`flex-1 px-4 py-2.5 rounded-lg text-sm font-bold transition-all duration-200 flex items-center justify-center gap-1.5 whitespace-nowrap ${activeTab === 'CREATE' ? 'bg-indigo-600 text-white shadow-md' : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800'}`}><Plus className="w-4 h-4" /> Nuevo</button>
                         </div>
                     </div>
                 </div>
 
                 {activeTab === 'LIST' && (
                     <>
-                        {/* Mobile Column Selector with Live Counts (eliminates empty-looking horizontal board on phone) */}
+                        {/* KPI Summary Strip */}
+                        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
+                            <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
+                                <p className="text-[11px] font-bold uppercase text-slate-400">Activos</p>
+                                <div className="flex items-baseline justify-between mt-1">
+                                    <span className="text-2xl font-black text-slate-800 dark:text-white tabular-nums">{orderKPIs.activeCount}</span>
+                                    <span className="text-xs font-bold text-slate-500">${orderKPIs.totalValue.toFixed(0)}</span>
+                                </div>
+                            </div>
+                            <button
+                                onClick={() => setBoardFilter(boardFilter === 'DUE_TODAY' ? 'ALL' : 'DUE_TODAY')}
+                                className={`text-left p-4 rounded-2xl border shadow-sm transition-all ${boardFilter === 'DUE_TODAY' ? 'bg-red-50 dark:bg-red-900/20 border-red-400' : 'bg-white dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:border-red-300'}`}
+                            >
+                                <p className="text-[11px] font-bold uppercase text-red-500">Hoy / Atrasados</p>
+                                <div className="flex items-baseline justify-between mt-1">
+                                    <span className="text-2xl font-black text-red-600 dark:text-red-400 tabular-nums">{orderKPIs.dueTodayCount}</span>
+                                    <span className="text-[11px] font-semibold text-slate-400">{boardFilter === 'DUE_TODAY' ? 'Filtro activo' : 'Filtrar'}</span>
+                                </div>
+                            </button>
+                            <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
+                                <p className="text-[11px] font-bold uppercase text-blue-500">En Producción</p>
+                                <div className="flex items-baseline justify-between mt-1">
+                                    <span className="text-2xl font-black text-slate-800 dark:text-white tabular-nums">{orderKPIs.inProgressCount}</span>
+                                    <span className="text-xs font-bold text-blue-600 dark:text-blue-400">{orderKPIs.inProgressUnits} uds</span>
+                                </div>
+                            </div>
+                            <div className="bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm">
+                                <p className="text-[11px] font-bold uppercase text-emerald-600">Listos p/ Entrega</p>
+                                <div className="flex items-baseline justify-between mt-1">
+                                    <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">{orderKPIs.readyCount}</span>
+                                    <span className="text-xs font-bold text-slate-500">${orderKPIs.readyValue.toFixed(0)}</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Search & Filter Bar */}
+                        <div className="flex flex-col sm:flex-row gap-2.5 mb-5">
+                            <div className="relative flex-1">
+                                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 w-4 h-4" />
+                                <input
+                                    type="text"
+                                    placeholder="Buscar por cliente, #pedido, producto o nota..."
+                                    value={boardSearch}
+                                    onChange={(e) => setBoardSearch(e.target.value)}
+                                    className="w-full pl-10 pr-8 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-sm text-slate-800 dark:text-white outline-none focus:ring-2 focus:ring-indigo-500"
+                                />
+                                {boardSearch && (
+                                    <button onClick={() => setBoardSearch('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+                                        <X className="w-4 h-4" />
+                                    </button>
+                                )}
+                            </div>
+                            <div className="flex gap-1.5 overflow-x-auto">
+                                {([
+                                    { id: 'ALL', label: 'Todos' },
+                                    { id: 'URGENT', label: 'Urgentes' },
+                                    { id: 'DUE_TODAY', label: 'Hoy / Atrasados' },
+                                ] as const).map(f => (
+                                    <button
+                                        key={f.id}
+                                        onClick={() => setBoardFilter(f.id)}
+                                        className={`px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition-all ${boardFilter === f.id ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 shadow-sm' : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:bg-slate-50'}`}
+                                    >
+                                        {f.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* Mobile Column Selector with Live Counts */}
                         <div className="md:hidden grid grid-cols-3 gap-1.5 mb-4 bg-white dark:bg-slate-900 p-1.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
                             {([
                                 { id: 'PENDING', label: 'Pendientes', dot: 'bg-yellow-400' },
                                 { id: 'IN_PROGRESS', label: 'Producción', dot: 'bg-blue-500' },
                                 { id: 'READY', label: 'Listos', dot: 'bg-emerald-500' },
                             ] as const).map(col => {
-                                const count = activeOrders.filter(o => o.status === col.id).length;
+                                const count = filteredActiveOrders.filter(o => o.status === col.id).length;
                                 const isSel = mobileColumn === col.id;
                                 return (
                                     <button
@@ -1037,7 +1232,7 @@ export const Orders: React.FC<OrdersProps> = ({ setView }) => {
                                     const title = status === 'PENDING' ? 'Pendientes' : status === 'IN_PROGRESS' ? 'En Producción' : 'Listos / Por Entregar';
                                     const colorClass = status === 'PENDING' ? 'border-yellow-400' : status === 'IN_PROGRESS' ? 'border-blue-500' : 'border-emerald-500';
                                     const badgeColor = status === 'PENDING' ? 'bg-yellow-400' : status === 'IN_PROGRESS' ? 'bg-blue-500' : 'bg-emerald-500';
-                                    const columnOrders = activeOrders.filter(o => o.status === status);
+                                    const columnOrders = filteredActiveOrders.filter(o => o.status === status);
                                     const isDesktopOver = dragOverColumn === status;
                                     const isMobileActive = mobileColumn === status;
 
@@ -1201,6 +1396,83 @@ export const Orders: React.FC<OrdersProps> = ({ setView }) => {
                                         </button>
                                     </div>
                                 </>
+                            )}
+                        </div>
+                    </div>
+                )}
+
+                {activeTab === 'PRODUCTION' && (
+                    <div className="space-y-5 pb-24 md:pb-8 animate-[fadeIn_0.25s_ease-out]">
+                        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+                            <div>
+                                <h3 className="text-lg font-black text-slate-800 dark:text-white flex items-center gap-2">
+                                    <Layers className="w-5 h-5 text-emerald-600" /> Consolidado de Producción
+                                </h3>
+                                <p className="text-xs text-slate-500 mt-0.5">
+                                    Demanda total de pedidos <strong>Pendientes</strong> y <strong>En Producción</strong> comparada contra tu stock actual en bodega.
+                                </p>
+                            </div>
+                            <button
+                                onClick={handleOpenPrintModal}
+                                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-900 dark:bg-emerald-700 hover:bg-slate-800 text-white rounded-xl text-xs font-bold shadow-sm transition-colors"
+                            >
+                                <Printer className="w-4 h-4" /> Imprimir Hoja / Tickets
+                            </button>
+                        </div>
+
+                        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+                            {productionDemand.length === 0 ? (
+                                <div className="p-12 text-center text-slate-400">
+                                    <CheckCircle className="w-12 h-12 mx-auto mb-3 opacity-25 text-emerald-500" />
+                                    <p className="font-bold text-slate-700 dark:text-slate-300">Todo al día en producción</p>
+                                    <p className="text-xs mt-1">No hay pedidos pendientes ni en proceso por fabricar.</p>
+                                </div>
+                            ) : (
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-sm">
+                                        <thead className="bg-slate-50 dark:bg-slate-800 text-slate-500 dark:text-slate-400 text-xs uppercase font-semibold">
+                                            <tr>
+                                                <th className="px-5 py-3.5 text-left">Producto</th>
+                                                <th className="px-4 py-3.5 text-center">Pedido</th>
+                                                <th className="px-4 py-3.5 text-center">En Bodega</th>
+                                                <th className="px-4 py-3.5 text-center">Por Fabricar</th>
+                                                <th className="px-5 py-3.5 text-left">Pedidos Asociados</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                                            {productionDemand.map(row => (
+                                                <tr key={row.key} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition-colors">
+                                                    <td className="px-5 py-3.5">
+                                                        <p className="font-bold text-slate-800 dark:text-white">{row.name}</p>
+                                                        {row.variantName && <p className="text-xs text-slate-500">{row.variantName}</p>}
+                                                    </td>
+                                                    <td className="px-4 py-3.5 text-center font-bold text-slate-700 dark:text-slate-200 tabular-nums">{row.requested}</td>
+                                                    <td className="px-4 py-3.5 text-center font-semibold text-slate-500 dark:text-slate-400 tabular-nums">{row.stock}</td>
+                                                    <td className="px-4 py-3.5 text-center">
+                                                        {row.toProduce > 0 ? (
+                                                            <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-black bg-orange-100 dark:bg-orange-900/40 text-orange-700 dark:text-orange-300 tabular-nums">
+                                                                +{row.toProduce} uds
+                                                            </span>
+                                                        ) : (
+                                                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-bold bg-emerald-100 dark:bg-emerald-900/30 text-emerald-700 dark:text-emerald-400">
+                                                                <Check className="w-3 h-3" /> Cubierto
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-5 py-3.5">
+                                                        <div className="flex flex-wrap gap-1.5">
+                                                            {row.orders.map((o, i) => (
+                                                                <span key={`${o.id}-${i}`} className="text-[11px] px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium">
+                                                                    {o.customerName} (<strong>{o.qty}</strong>)
+                                                                </span>
+                                                            ))}
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
                             )}
                         </div>
                     </div>
