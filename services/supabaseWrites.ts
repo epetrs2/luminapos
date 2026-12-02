@@ -8,6 +8,7 @@ import {
   Order,
   Purchase,
   BusinessSettings,
+  PeriodClosure,
 } from '../types';
 import { roundCurrency, roundQty } from '../utils/financeHelpers';
 import { sanitizeBusinessSettingsForSupabase } from '../utils/syncHelpers';
@@ -577,4 +578,30 @@ export const sbLogActivity = async (
     action,
     details,
   });
+};
+
+export const sbSavePeriodClosure = async (pc: PeriodClosure): Promise<{ ok: boolean; error?: string }> => {
+  try {
+    if (!supabase || !(await isSignedIn())) {
+      return { ok: false, error: 'Sesión de Supabase no activa' };
+    }
+    const { error } = await supabase
+      .from('period_closures')
+      .upsert(
+        {
+          period_start: pc.periodStart.slice(0, 10),
+          period_end: pc.periodEnd.slice(0, 10),
+          closed_at: pc.closedAt,
+          report_data: pc.reportData,
+        },
+        { onConflict: 'period_start,period_end' }
+      );
+    if (error) {
+      console.warn('sbSavePeriodClosure error:', error.message);
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Error de red' };
+  }
 };

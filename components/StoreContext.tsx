@@ -35,6 +35,7 @@ import {
     sbTouchUserActivity,
     sbPurgeOldCancelledTransactions,
     sbLogActivity,
+    sbSavePeriodClosure,
 } from '../services/supabaseWrites';
 import { roundCurrency, roundQty, generateId } from '../utils/financeHelpers';
 import { mergeRemoteSettings, mergeTransactionsSafely } from '../utils/syncHelpers';
@@ -1227,7 +1228,11 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         flagChange();
     };
 
-    const addPeriodClosure = (pc: PeriodClosure) => { setPeriodClosures(prev => [...prev, pc]); flagChange(); };
+    const addPeriodClosure = (pc: PeriodClosure) => {
+        setPeriodClosures(prev => [...prev, pc]);
+        sbSavePeriodClosure(pc);
+        flagChange();
+    };
     const updateSettings = (s: BusinessSettings) => { setSettings(s); sbUpdateSettings(s); flagChange(); };
 
     // Auth (with real 2FA verification and failed-attempt lockout)
@@ -1340,6 +1345,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             if (snap.purchases.length > 0) setPurchases(snap.purchases);
             if (snap.profiles.length > 0) setUsers(snap.profiles);
             if (snap.activityLogs.length > 0) setActivityLogs(snap.activityLogs);
+            if (snap.periodClosures && snap.periodClosures.length > 0) setPeriodClosures(snap.periodClosures);
             if (snap.settingsPartial) {
                 setSettings(prev => mergeSettings(mergeRemoteSettings(prev, snap.settingsPartial)));
             }

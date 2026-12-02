@@ -6,6 +6,7 @@ import { Sparkles, TrendingUp, DollarSign, Activity, Calendar, ArrowUpRight, Arr
 import ReactMarkdown from 'react-markdown';
 import { printFinancialReport, printZCutTicket, printMonthEndTicket, printMonthEndReportPDF } from '../utils/printService';
 import { parseLocalDate, formatLocalDateInput, addLocalDays, addMonthsClamped, safePercent, roundCurrency, generateId } from '../utils/financeHelpers';
+import { computeBudgetDistribution, computeInventoryAudit } from '../utils/reportHelpers';
 import { Transaction, CashMovement, PeriodClosure } from '../types';
 
 // --- COLORS FOR CHARTS ---
@@ -105,7 +106,13 @@ export const Reports: React.FC = () => {
       });
 
       const validMovs = cashMovements.filter((m: CashMovement) => isInRange(m.date));
-      const zHistory = cashMovements.filter((m: CashMovement) => m.isZCut).sort((a: CashMovement, b: CashMovement) => new Date(b.date).getTime() - new Date(a.date).getTime());
+      const zHistory = cashMovements
+          .filter((m: CashMovement) => {
+              if (!m.isZCut) return false;
+              if (cutoffMs !== null && new Date(m.date).getTime() < cutoffMs) return false;
+              return true;
+          })
+          .sort((a: CashMovement, b: CashMovement) => new Date(b.date).getTime() - new Date(a.date).getTime());
 
       const daysMap = new Map<string, { date: string, rawDate: number, sales: number, expenses: number, profit: number }>();
       const diffDays = Math.ceil((endDate.getTime() - startDate.getTime()) / (1000 * 60 * 60 * 24));
@@ -168,16 +175,17 @@ export const Reports: React.FC = () => {
               if (item.isConsignment === true) txThirdGross += lineAmt;
               else txOwnGross += lineAmt;
           });
-          // Apportion transaction discount proportionally so ownSales reflects true net revenue (never overstated by discounts!)
+          // Apportion discount and tax proportionally so ownSales + thirdPartySales === totalSales
           const txGross = txOwnGross + txThirdGross;
           const discount = Math.max(0, Number(t.discount) || 0);
+          const tax = Number(t.taxAmount) || 0;
           const ownShare = txGross > 0 ? txOwnGross / txGross : 1;
           const thirdShare = txGross > 0 ? txThirdGross / txGross : 0;
-          ownSales = roundCurrency(ownSales + Math.max(0, txOwnGross - discount * ownShare) + (Number(t.shipping) || 0));
-          thirdPartySales = roundCurrency(thirdPartySales + Math.max(0, txThirdGross - discount * thirdShare));
+          ownSales = roundCurrency(ownSales + Math.max(0, txOwnGross - discount * ownShare) + tax * ownShare + (Number(t.shipping) || 0));
+          thirdPartySales = roundCurrency(thirdPartySales + Math.max(0, txThirdGross - discount * thirdShare) + tax * thirdShare);
       });
 
-      const totalSales = validTx.reduce((sum: number, t: Transaction) => sum + t.total, 0);
+      const totalSales = roundCurrency(validTx.reduce((sum: number, t: Transaction) => sum + t.total, 0));
       const collectedAmount = roundCurrency(validTx.reduce((sum: number, t: Transaction) => sum + Math.min(t.total, Number(t.amountPaid) || 0), 0));
       const receivablesAmount = roundCurrency(Math.max(0, totalSales - collectedAmount));
 
@@ -195,11 +203,11 @@ export const Reports: React.FC = () => {
       const grossMarginAmount = roundCurrency(Math.max(0, ownSales - estimatedCogs));
       const grossMarginPct = safePercent(grossMarginAmount, ownSales);
 
-      const totalMoneyOut = validMovs.filter((m: CashMovement) => m.type === 'EXPENSE' || (m.type === 'WITHDRAWAL' && m.category === 'THIRD_PARTY')).reduce((sum: number, m: CashMovement) => sum + m.amount, 0);
+      const totalMoneyOut = roundCurrency(validMovs.filter((m: CashMovement) => m.type === 'EXPENSE' || (m.type === 'WITHDRAWAL' && m.category === 'THIRD_PARTY')).reduce((sum: number, m: CashMovement) => sum + m.amount, 0));
       const transactionCount = validTx.length;
-      const avgTicket = transactionCount > 0 ? totalSales / transactionCount : 0;
-      const operationalExpenses = validMovs.filter((m: CashMovement) => m.type === 'EXPENSE').reduce((sum: number, m: CashMovement) => sum + m.amount, 0);
-      const netEstimate = ownSales - operationalExpenses; 
+      const avgTicket = transactionCount > 0 ? roundCurrency(totalSales / transactionCount) : 0;
+      const operationalExpenses = roundCurrency(validMovs.filter((m: CashMovement) => m.type === 'EXPENSE').reduce((sum: number, m: CashMovement) => sum + m.amount, 0));
+      const netEstimate = roundCurrency(ownSales - operationalExpenses); 
 
       const productMap = new Map<string, { name: string, qty: number, total: number }>();
       validTx.forEach((t: Transaction) => {
@@ -246,7 +254,7 @@ export const Reports: React.FC = () => {
       const paymentChartData = Array.from(payMap.entries()).map(([name, value]) => ({ name, value }));
 
       return { filteredTransactions: validTx, filteredMovements: validMovs, chartData: chartDataArray, summaryMetrics: { totalSales, collectedAmount, receivablesAmount, estimatedCogs, grossMarginAmount, grossMarginPct, totalMoneyOut, avgTicket, transactionCount, netEstimate }, thirdPartyMetrics: { total: thirdPartySales, own: ownSales }, topProducts: topProductsArray, categoryData: categoryArray, expenseCategoryData: expenseCategoryArray, zReportHistory: zHistory, paymentChartData };
-  }, [transactions, cashMovements, products, dateRange, customStart, customEnd, paymentMethodFilter]);
+  }, [transactions, cashMovements, products, dateRange, customStart, customEnd, paymentMethodFilter, settings.accountingCutoffDate]);
 
   // 1. DETERMINE DATE RANGE (Strict local calendar math: no UTC shift, no DST drift, no month-end overflow)
   const periodDates = useMemo(() => {
@@ -305,15 +313,25 @@ export const Reports: React.FC = () => {
       // SCENARIO A: PERIOD IS CLOSED (USE SNAPSHOT DATA ONLY)
       if (currentPeriodClosure) {
           const savedData = currentPeriodClosure.reportData;
+          const targetOpEx = roundCurrency(savedData.income * (savedData.config.expensesPercentage / 100));
+          const targetProfit = roundCurrency(savedData.income * (savedData.config.profitPercentage / 100));
+          const targetInvestment = roundCurrency(savedData.income * (savedData.config.investmentPercentage / 100));
           return {
               income: savedData.income,
               actual: { opEx: savedData.actualOpEx, profit: savedData.actualProfit, investment: savedData.actualInvestment },
-              target: { 
-                  opEx: savedData.income * (savedData.config.expensesPercentage / 100), 
-                  profit: savedData.income * (savedData.config.profitPercentage / 100), 
-                  investment: savedData.income * (savedData.config.investmentPercentage / 100) 
+              target: {
+                  opEx: targetOpEx,
+                  profit: targetProfit,
+                  investment: targetInvestment
               },
-              expenseSurplus: Math.max(0, (savedData.income * (savedData.config.expensesPercentage / 100)) - savedData.actualOpEx),
+              progressPct: {
+                  opEx: safePercent(savedData.actualOpEx, targetOpEx),
+                  profit: safePercent(savedData.actualProfit, targetProfit),
+                  investment: safePercent(savedData.actualInvestment, targetInvestment)
+              },
+              expenseSurplus: Math.max(0, targetOpEx - savedData.actualOpEx),
+              remainingProfitAvailable: Math.max(0, roundCurrency(targetProfit - savedData.actualProfit)),
+              totalLiquidity: Math.max(0, roundCurrency(savedData.income - savedData.actualOpEx - savedData.actualProfit)),
               config: savedData.config, 
               periodStart: periodDates.start,
               periodEnd: periodDates.end,
@@ -324,72 +342,17 @@ export const Reports: React.FC = () => {
               display: savedData.display || {
                   investment: savedData.actualInvestment || 0,
                   profitValue: savedData.actualProfit || 0,
-                  profitLimit: 0,
-                  isProfitMain: false
+                  profitLimit: targetProfit,
+                  isProfitMain: savedData.config.profitPercentage > savedData.config.investmentPercentage
               }
           };
       }
 
-      // SCENARIO B: PERIOD IS OPEN (CALCULATE LIVE)
+      // SCENARIO B: PERIOD IS OPEN (CALCULATE LIVE VIA PURE TESTED HELPER)
       const { start, end } = periodDates;
-      
-      const cutoffMs = settings.accountingCutoffDate ? parseLocalDate(settings.accountingCutoffDate).getTime() : null;
-      const relevantMovs = cashMovements.filter((m: CashMovement) => {
-          const d = new Date(m.date);
-          if (cutoffMs !== null && d.getTime() < cutoffMs) return false;
-          return d >= start && d <= end;
-      });
-
-      const grossSalesDeposits = relevantMovs
-          .filter((m: CashMovement) => m.type === 'DEPOSIT' && m.category === 'SALES')
-          .reduce((sum, m) => sum + m.amount, 0);
-      const salesRefundWithdrawals = relevantMovs
-          .filter((m: CashMovement) => m.type === 'WITHDRAWAL' && m.category === 'SALES')
-          .reduce((sum, m) => sum + m.amount, 0);
-      const income = roundCurrency(Math.max(0, grossSalesDeposits - salesRefundWithdrawals));
-
-      const actualOpEx = relevantMovs.filter((m: CashMovement) => m.type === 'EXPENSE').reduce((s: number, m: CashMovement) => s + m.amount, 0);
-      const actualProfitTaken = relevantMovs.filter((m: CashMovement) => m.type === 'WITHDRAWAL' && m.category === 'PROFIT').reduce((s: number, m: CashMovement) => s + m.amount, 0);
-      
+      const dist = computeBudgetDistribution(cashMovements, settings.budgetConfig, start, end, settings.accountingCutoffDate);
       const config = settings.budgetConfig;
-      
-      // Targets based on Config
-      const targetOpEx = income * (config.expensesPercentage / 100);
-      const targetProfit = income * (config.profitPercentage / 100);
-      const targetInvestment = income * (config.investmentPercentage / 100);
-
-      // Calculations for INTERNAL logic (Overruns, etc)
-      const expenseSurplus = Math.max(0, targetOpEx - actualOpEx);
-      const opExOverrun = Math.max(0, actualOpEx - targetOpEx);
-      const profitOverrun = Math.max(0, actualProfitTaken - targetProfit);
-
-      // Total Liquid Cash (Income - Expenses - Withdrawals)
-      // This is the "Big Number" the user wants to see assigned to their main bucket
-      const totalLiquidity = Math.max(0, income - actualOpEx - actualProfitTaken);
-
-      // Actual Investment (Strict accounting for internal logic)
-      let actualInvestment = (targetInvestment + expenseSurplus) - opExOverrun - profitOverrun;
-      actualInvestment = Math.max(0, actualInvestment);
-      
-      // DISPLAY LOGIC: SWAP BIG NUMBER BASED ON PRIORITY
-      let displayInvestment = 0;
-      let displayProfitValue = 0; // Value for the big number
-      let displayProfitLimit = 0; // Value for the small number (Limit)
-
-      if (config.investmentPercentage >= config.profitPercentage) {
-          // Standard Mode: Investment is the "Savings" bucket (gets the big residual number)
-          displayInvestment = totalLiquidity; 
-          displayProfitValue = actualProfitTaken;
-          displayProfitLimit = targetProfit;
-      } else {
-          // Profit Mode: Profit is the "Savings" bucket (gets the big residual number)
-          // The user wants to see the total cash available as "Profit"
-          displayProfitValue = totalLiquidity; 
-          displayProfitLimit = 0; // Hide limit or make it huge? User implies they want to see the big number here.
-          
-          // Investment shows just its target allocation (virtual)
-          displayInvestment = targetInvestment;
-      }
+      const cutoffMs = settings.accountingCutoffDate ? parseLocalDate(settings.accountingCutoffDate).getTime() : null;
 
       const now = new Date();
       const timeDiff = end.getTime() - now.getTime();
@@ -421,10 +384,13 @@ export const Reports: React.FC = () => {
       const topPeriodCustomers = Array.from(periodCustomers.values()).sort((a,b) => b.total - a.total).slice(0, 5);
 
       return {
-          income,
-          actual: { opEx: actualOpEx, profit: actualProfitTaken, investment: actualInvestment },
-          target: { opEx: targetOpEx, profit: targetProfit, investment: targetInvestment },
-          expenseSurplus,
+          income: dist.income,
+          actual: dist.actual,
+          target: dist.target,
+          progressPct: dist.progressPct,
+          expenseSurplus: dist.expenseSurplus,
+          remainingProfitAvailable: dist.remainingProfitAvailable,
+          totalLiquidity: dist.totalLiquidity,
           config, 
           periodStart: start,
           periodEnd: end,
@@ -433,85 +399,34 @@ export const Reports: React.FC = () => {
           topPeriodProducts,
           topPeriodCustomers,
           display: {
-              investment: displayInvestment,
-              profitValue: displayProfitValue,
-              profitLimit: displayProfitLimit,
+              investment: dist.actual.investment,
+              profitValue: dist.actual.profit,
+              profitLimit: dist.target.profit,
               isProfitMain: config.profitPercentage > config.investmentPercentage
           }
       };
-  }, [currentPeriodClosure, periodDates, transactions, cashMovements, settings, customers, selectedPeriodOffset]); // Changed dependency to full settings
+  }, [currentPeriodClosure, periodDates, transactions, cashMovements, settings, customers, selectedPeriodOffset]);
 
-  // ... (REST OF THE COMPONENT REMAINS EXACTLY THE SAME) ...
   const inventoryMetrics = useMemo(() => {
-    let totalStockValue = 0;
-    let totalPotentialRevenue = 0;
-    let criticalCount = 0;
-    let deadStockCount = 0;
-    const sortedItems: any[] = [];
+    const audit = computeInventoryAudit(products, transactions);
     const messages: {title: string, desc: string, type: 'good'|'bad'|'info'}[] = [];
-
-    const now = new Date();
-    const thirtyDaysAgo = new Date();
-    thirtyDaysAgo.setDate(now.getDate() - 30);
-
-    products.forEach((p: any) => {
-        if (!p.isActive) return;
-
-        let stock = p.stock;
-        let value = p.cost ? p.cost * stock : 0;
-        let revenue = p.price * stock;
-
-        if (p.hasVariants && p.variants) {
-            stock = p.variants.reduce((acc: number, v: any) => acc + v.stock, 0);
-            value = (p.cost || 0) * stock;
-            revenue = 0;
-            p.variants.forEach((v: any) => {
-                revenue += v.price * v.stock;
-            });
-        }
-
-        totalStockValue += value;
-        totalPotentialRevenue += revenue;
-
-        let sold30Days = 0;
-        transactions.forEach((t: Transaction) => {
-            if (t.status === 'cancelled' || t.status === 'returned') return;
-            const txDate = new Date(t.date);
-            if (txDate >= thirtyDaysAgo) {
-                t.items.forEach((i: any) => {
-                    if (i.id === p.id) sold30Days += i.quantity;
-                });
-            }
-        });
-
-        let daysRemaining = sold30Days > 0 ? (stock / (sold30Days / 30)) : 999;
-
-        // Only evaluate sales-velocity alerts on sellable PRODUCTs (exclude internal SUPPLY ingredients!)
-        const isSellableProduct = (p.type || 'PRODUCT') !== 'SUPPLY';
-        if (isSellableProduct) {
-            if (stock > 0 && daysRemaining < 7) { criticalCount++; }
-            if (stock > 0 && sold30Days === 0) { deadStockCount++; }
-        }
-
-        sortedItems.push({
-            id: p.id,
-            name: p.name,
-            category: p.category,
-            stock,
-            sold30Days,
-            daysRemaining,
-            stockPotential: revenue
-        });
-    });
+    const sortedItems = [...audit.items];
 
     if (invSort === 'URGENT') { sortedItems.sort((a, b) => a.daysRemaining - b.daysRemaining); } 
     else if (invSort === 'VALUE') { sortedItems.sort((a, b) => b.stockPotential - a.stockPotential); } 
     else { sortedItems.sort((a, b) => a.sold30Days - b.sold30Days); }
 
-    if (criticalCount > 5) messages.push({title: 'Riesgo de Abastecimiento', desc: `${criticalCount} productos están por agotarse en menos de una semana.`, type: 'bad'});
-    if (deadStockCount > 10) messages.push({title: 'Capital Estancado', desc: `${deadStockCount} productos no han tenido ventas en 30 días. Considera ofertas.`, type: 'info'});
+    if (audit.criticalCount > 5) messages.push({title: 'Riesgo de Abastecimiento', desc: `${audit.criticalCount} productos están por agotarse en menos de una semana.`, type: 'bad'});
+    if (audit.deadStockCount > 10) messages.push({title: 'Capital Estancado', desc: `${audit.deadStockCount} productos no han tenido ventas en 30 días. Considera ofertas.`, type: 'info'});
     
-    return { totalStockValue, totalPotentialRevenue, criticalCount, deadStockCount, sortedItems, messages };
+    return {
+        totalStockValue: audit.totalStockValue,
+        totalPotentialRevenue: audit.totalPotentialRevenue,
+        criticalCount: audit.criticalCount,
+        deadStockCount: audit.deadStockCount,
+        sortedItems,
+        messages
+    };
   }, [products, transactions, invSort]);
 
   const handleSmartAnalysis = () => {
@@ -933,12 +848,12 @@ export const Reports: React.FC = () => {
                         <div className="h-72 w-full">
                             <ResponsiveContainer width="100%" height="100%">
                                 <AreaChart data={chartData}>
-                                    <defs><linearGradient id="colorSales" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#6366f1" stopOpacity={0.3}/><stop offset="95%" stopColor="#6366f1" stopOpacity={0}/></linearGradient></defs>
+                                    <defs><linearGradient id="colorSales" x1="0" y1="0" x2="0" y2="1"><stop offset="5%" stopColor="#0F6E56" stopOpacity={0.3}/><stop offset="95%" stopColor="#0F6E56" stopOpacity={0}/></linearGradient></defs>
                                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke={gridColor} />
                                     <XAxis dataKey="date" axisLine={false} tickLine={false} tick={{fill: textColor, fontSize: 11}} dy={10} />
                                     <YAxis axisLine={false} tickLine={false} tick={{fill: textColor, fontSize: 11}} tickFormatter={(val) => `$${val}`} width={40} />
-                                    <Tooltip contentStyle={{borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', padding: '12px', backgroundColor: isDark ? '#1e293b' : '#fff', color: isDark ? '#fff' : '#000'}} cursor={{stroke: '#6366f1', strokeWidth: 1, strokeDasharray: '5 5'}} formatter={(val: number) => [`$${val.toFixed(2)}`, 'Ventas']} />
-                                    <Area type="monotone" dataKey="sales" stroke="#6366f1" strokeWidth={3} fillOpacity={1} fill="url(#colorSales)" />
+                                    <Tooltip contentStyle={{borderRadius: '12px', border: 'none', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', padding: '12px', backgroundColor: isDark ? '#1e293b' : '#fff', color: isDark ? '#fff' : '#000'}} cursor={{stroke: '#0F6E56', strokeWidth: 1, strokeDasharray: '5 5'}} formatter={(val: number) => [`$${val.toFixed(2)}`, 'Ventas']} />
+                                    <Area type="monotone" dataKey="sales" stroke="#0F6E56" strokeWidth={3} fillOpacity={1} fill="url(#colorSales)" />
                                 </AreaChart>
                             </ResponsiveContainer>
                         </div>
@@ -1088,7 +1003,8 @@ export const Reports: React.FC = () => {
                                     {inventoryMetrics.sortedItems.slice(0, 50).map((item: any) => {
                                         let badgeColor = 'bg-slate-100 text-slate-500';
                                         let label = 'Normal';
-                                        if (item.daysRemaining < 7 && item.sold30Days > 0) { badgeColor = 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'; label = 'Urgente'; } 
+                                        if (item.type === 'SUPPLY') { badgeColor = 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'; label = 'Insumo'; }
+                                        else if (item.daysRemaining < 7 && item.sold30Days > 0) { badgeColor = 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-400'; label = 'Urgente'; } 
                                         else if (item.sold30Days === 0) { badgeColor = 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-400'; label = 'Sin Mov.'; } 
                                         else if (item.daysRemaining > 180) { badgeColor = 'bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400'; label = 'Exceso'; } 
                                         else { badgeColor = 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-400'; label = 'Saludable'; }
@@ -1193,17 +1109,17 @@ export const Reports: React.FC = () => {
                                 <span className="text-xs bg-red-100 text-red-700 px-2 py-1 rounded font-bold">{distMetrics.config.expensesPercentage}% Presupuesto</span>
                             </div>
                             <div className="flex items-end gap-2 mb-2">
-                                <span className={`text-2xl font-black ${distMetrics.actual.opEx > distMetrics.target.opEx ? 'text-red-500' : 'text-slate-800 dark:text-white'}`}>${distMetrics.actual.opEx.toFixed(0)}</span>
-                                <span className="text-sm text-slate-400 mb-1">/ ${distMetrics.target.opEx.toFixed(0)} límite</span>
+                                <span className={`text-2xl font-black tabular-nums ${distMetrics.actual.opEx > distMetrics.target.opEx ? 'text-red-500' : 'text-slate-800 dark:text-white'}`}>${distMetrics.actual.opEx.toFixed(0)}</span>
+                                <span className="text-sm text-slate-400 mb-1 tabular-nums">/ ${distMetrics.target.opEx.toFixed(0)} límite ({distMetrics.progressPct.opEx.toFixed(0)}%)</span>
                             </div>
                             <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-3 overflow-hidden">
                                 <div 
                                     className={`h-full rounded-full transition-all duration-500 ${distMetrics.actual.opEx > distMetrics.target.opEx ? 'bg-red-500' : 'bg-emerald-500'}`}
-                                    style={{ width: `${Math.min(100, (distMetrics.actual.opEx / (distMetrics.income || 1)) * 100)}%` }}
+                                    style={{ width: `${Math.min(100, distMetrics.progressPct.opEx)}%` }}
                                 ></div>
                             </div>
                             {distMetrics.expenseSurplus > 0 && (
-                                <p className="text-xs text-emerald-600 mt-2 font-bold flex items-center gap-1">
+                                <p className="text-xs text-emerald-600 mt-2 font-bold flex items-center gap-1 tabular-nums">
                                     <CheckCircle2 className="w-3 h-3"/> Ahorro operativo: ${distMetrics.expenseSurplus.toFixed(0)} (Se suma a inversión)
                                 </p>
                             )}
@@ -1216,25 +1132,22 @@ export const Reports: React.FC = () => {
                                 <span className="text-xs bg-pink-100 text-pink-700 px-2 py-1 rounded font-bold">{distMetrics.config.profitPercentage}% Asignado</span>
                             </div>
                             <div className="flex items-end gap-2 mb-2">
-                                <span className={`text-2xl font-black ${distMetrics.actual.profit > distMetrics.target.profit ? 'text-orange-500' : 'text-slate-800 dark:text-white'}`}>
-                                    ${(distMetrics.display?.profitValue ?? distMetrics.actual.profit).toFixed(0)}
+                                <span className={`text-2xl font-black tabular-nums ${distMetrics.actual.profit > distMetrics.target.profit ? 'text-orange-500' : 'text-slate-800 dark:text-white'}`}>
+                                    ${distMetrics.actual.profit.toFixed(0)}
                                 </span>
-                                <span className="text-sm text-slate-400 mb-1">
-                                    / ${(distMetrics.display?.profitLimit ?? distMetrics.target.profit).toFixed(0)} 
-                                    {distMetrics.display?.isProfitMain ? ' en Caja' : ' disponibles'}
+                                <span className="text-sm text-slate-400 mb-1 tabular-nums">
+                                    / ${distMetrics.target.profit.toFixed(0)} límite ({distMetrics.progressPct.profit.toFixed(0)}%)
                                 </span>
                             </div>
                             <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-3 overflow-hidden">
                                 <div 
                                     className={`h-full rounded-full transition-all duration-500 ${distMetrics.actual.profit > distMetrics.target.profit ? 'bg-orange-500' : 'bg-pink-500'}`}
-                                    style={{ width: `${Math.min(100, (distMetrics.actual.profit / (distMetrics.income || 1)) * 100)}%` }}
+                                    style={{ width: `${Math.min(100, distMetrics.progressPct.profit)}%` }}
                                 ></div>
                             </div>
-                            {distMetrics.display?.isProfitMain && (
-                                <p className="text-[11px] text-indigo-600 dark:text-indigo-400 mt-2 font-bold">
-                                    Retirable seguro (apartando inversión): ${Math.max(0, (distMetrics.display.profitValue || 0) - distMetrics.target.investment).toFixed(0)}
-                                </p>
-                            )}
+                            <p className="text-[11px] text-indigo-600 dark:text-indigo-400 mt-2 font-bold tabular-nums">
+                                Disponible por retirar: ${distMetrics.remainingProfitAvailable.toFixed(0)}
+                            </p>
                         </div>
 
                         {/* Investment/Retained Card */}
@@ -1247,23 +1160,21 @@ export const Reports: React.FC = () => {
                                 <span className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded font-bold">{distMetrics.config.investmentPercentage}% Base</span>
                             </div>
                             <div className="flex items-end gap-2 mb-2 relative z-10">
-                                <span className="text-3xl font-black text-blue-600 dark:text-blue-400">
-                                    ${(distMetrics.display?.investment ?? distMetrics.actual.investment).toFixed(0)}
+                                <span className="text-3xl font-black text-blue-600 dark:text-blue-400 tabular-nums">
+                                    ${distMetrics.actual.investment.toFixed(0)}
                                 </span>
-                                <span className="text-sm text-slate-400 mb-1">
-                                    {distMetrics.display?.isProfitMain ? 'base' : 'acumulado'}
+                                <span className="text-sm text-slate-400 mb-1 tabular-nums">
+                                    / ${distMetrics.target.investment.toFixed(0)} meta ({distMetrics.progressPct.investment.toFixed(0)}%)
                                 </span>
                             </div>
                             <div className="w-full bg-slate-100 dark:bg-slate-800 rounded-full h-3 overflow-hidden relative z-10">
                                 <div 
                                     className="h-full rounded-full transition-all duration-500 bg-blue-500"
-                                    style={{ width: `${Math.min(100, (distMetrics.actual.investment / (distMetrics.income || 1)) * 100)}%` }}
+                                    style={{ width: `${Math.min(100, distMetrics.progressPct.investment)}%` }}
                                 ></div>
                             </div>
-                            <p className="text-[10px] text-slate-400 mt-2 relative z-10">
-                                {distMetrics.display?.isProfitMain 
-                                    ? "El sobrante de caja se asignó a Ganancias por ser el porcentaje mayor." 
-                                    : "Incluye el % base de inversión MÁS cualquier sobrante de gastos no utilizados."}
+                            <p className="text-[10px] text-slate-400 mt-2 relative z-10 tabular-nums">
+                                Incluye {distMetrics.config.investmentPercentage}% base + ahorro en gastos (${distMetrics.expenseSurplus.toFixed(0)}). Liquidez total en caja/banco: ${distMetrics.totalLiquidity.toFixed(0)}.
                             </p>
                         </div>
                     </div>

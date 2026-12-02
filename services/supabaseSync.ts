@@ -1,5 +1,5 @@
 import { supabase } from './supabaseClient';
-import { Product, Customer, Supplier, Transaction, CashMovement, Order, Purchase, BusinessSettings, User, ActivityLog } from '../types';
+import { Product, Customer, Supplier, Transaction, CashMovement, Order, Purchase, BusinessSettings, User, ActivityLog, PeriodClosure } from '../types';
 
 export interface SupabaseSnapshot {
   categories: string[];
@@ -12,6 +12,7 @@ export interface SupabaseSnapshot {
   purchases: Purchase[];
   profiles: User[];
   activityLogs: ActivityLog[];
+  periodClosures: PeriodClosure[];
   settingsPartial?: Partial<BusinessSettings>;
 }
 
@@ -38,6 +39,7 @@ export const fetchAllFromSupabase = async (): Promise<SupabaseSnapshot | null> =
     purchItemRes,
     profRes,
     logsRes,
+    closuresRes,
     setRes,
   ] = await Promise.all([
     supabase.from('categories').select('name').order('name'),
@@ -54,6 +56,7 @@ export const fetchAllFromSupabase = async (): Promise<SupabaseSnapshot | null> =
     supabase.from('purchase_items').select('*'),
     supabase.from('profiles').select('*').order('created_at', { ascending: true }),
     supabase.from('activity_logs').select('*').order('timestamp', { ascending: false }).limit(200),
+    supabase.from('period_closures').select('*').order('closed_at', { ascending: false }).limit(60),
     supabase.from('business_settings').select('*').eq('id', 1).maybeSingle(),
   ]);
 
@@ -261,6 +264,15 @@ export const fetchAllFromSupabase = async (): Promise<SupabaseSnapshot | null> =
     timestamp: l.timestamp,
   }));
 
+  const periodClosures: PeriodClosure[] = (closuresRes.data || []).map(c => ({
+    id: c.id,
+    periodStart: `${c.period_start}T00:00:00`,
+    periodEnd: `${c.period_end}T23:59:59`,
+    closedAt: c.closed_at,
+    reportData: c.report_data,
+    closedBy: c.closed_by || undefined,
+  }));
+
   const categories = (catRes.data || []).map(c => c.name);
   const s = setRes.data;
   const settingsPartial: Partial<BusinessSettings> | undefined = s
@@ -289,7 +301,7 @@ export const fetchAllFromSupabase = async (): Promise<SupabaseSnapshot | null> =
       }
     : undefined;
 
-  return { categories, products, customers, suppliers, transactions, cashMovements, orders, purchases, profiles, activityLogs, settingsPartial };
+  return { categories, products, customers, suppliers, transactions, cashMovements, orders, purchases, profiles, activityLogs, periodClosures, settingsPartial };
 };
 
 /**
@@ -318,6 +330,7 @@ export const subscribeToSupabaseRealtime = (onRemoteChange: () => void): (() => 
     .on('postgres_changes', { event: '*', schema: 'public', table: 'transactions' }, trigger)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'cash_movements' }, trigger)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'purchases' }, trigger)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'period_closures' }, trigger)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'business_settings' }, trigger)
     .subscribe();
 
