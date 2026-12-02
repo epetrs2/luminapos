@@ -334,9 +334,19 @@ export const Orders: React.FC<OrdersProps> = ({ setView }) => {
         orders.filter(o => o.status !== 'COMPLETED').sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime()), 
     [orders]);
     
-    const filteredProducts = products.filter(p => p.name.toLowerCase().includes(searchTerm.toLowerCase()) || p.sku.includes(searchTerm));
+    const sellableProducts = useMemo(() =>
+        products.filter(p => p.type !== 'SUPPLY' && p.isActive !== false),
+    [products]);
+
+    const filteredProducts = sellableProducts.filter(p =>
+        p.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        p.sku.toLowerCase().includes(searchTerm.toLowerCase())
+    );
     
-    const filteredEditProducts = products.filter(p => p.name.toLowerCase().includes(editSearchTerm.toLowerCase()) || p.sku.includes(editSearchTerm));
+    const filteredEditProducts = sellableProducts.filter(p =>
+        p.name.toLowerCase().includes(editSearchTerm.toLowerCase()) ||
+        p.sku.toLowerCase().includes(editSearchTerm.toLowerCase())
+    );
 
     const todayStr = useMemo(() => {
         const d = new Date();

@@ -1116,16 +1116,22 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             };
         }));
 
-        addCashMovement({
-            id: generateId(),
-            type: 'EXPENSE',
-            amount: cleanPurchase.total,
-            description: `Compra #${cleanPurchase.id} a ${cleanPurchase.supplierName}`,
-            date: cleanPurchase.date,
-            category: 'OPERATIONAL',
-            subCategory: 'PURCHASE',
-            channel
-        });
+        const itemPreview = cleanPurchase.items.slice(0, 2).map(i => `${i.quantity}x ${i.name}`).join(', ');
+        const extraCount = cleanPurchase.items.length > 2 ? ` +${cleanPurchase.items.length - 2} más` : '';
+        const cleanDescription = `Compra a ${cleanPurchase.supplierName}${itemPreview ? ` — ${itemPreview}${extraCount}` : ''}`;
+
+        if (cleanPurchase.paymentChannel !== 'NONE') {
+            addCashMovement({
+                id: generateId(),
+                type: 'EXPENSE',
+                amount: cleanPurchase.total,
+                description: cleanDescription,
+                date: cleanPurchase.date,
+                category: 'OPERATIONAL',
+                subCategory: 'Compras',
+                channel
+            });
+        }
 
         notify("Compra", "Registrada, inventario y costo actualizados", "success");
         flagChange();
@@ -1157,16 +1163,16 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         // 2. Remove purchase & reverse expense in cash register
         setPurchases(prev => prev.filter(p => p.id !== id));
-        if (purchase.total > 0) {
+        if (purchase.total > 0 && purchase.paymentChannel !== 'NONE') {
             addCashMovement({
                 id: generateId(),
                 type: 'DEPOSIT',
                 amount: roundCurrency(purchase.total),
-                description: `Reversión compra eliminada #${purchase.id} (${purchase.supplierName})`,
+                description: `Reversión de compra a ${purchase.supplierName}`,
                 date: new Date().toISOString(),
                 category: 'OPERATIONAL',
-                subCategory: 'PURCHASE_REVERSAL',
-                channel: 'CASH'
+                subCategory: 'Reversión Compra',
+                channel: purchase.paymentChannel === 'VIRTUAL' ? 'VIRTUAL' : 'CASH'
             });
         }
         notify("Compra Eliminada", "Stock y caja revertidos correctamente", "info");

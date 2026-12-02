@@ -28,7 +28,34 @@ const CAT_LABELS: Record<string, string> = {
 };
 
 export const CashRegister: React.FC = () => {
-  const { cashMovements, addCashMovement, deleteCashMovement, settings, transactions, btDevice, sendBtData, currentUser, notify } = useStore();
+  const { cashMovements, addCashMovement, deleteCashMovement, settings, transactions, purchases, btDevice, sendBtData, currentUser, notify } = useStore();
+
+  const formatSubCategory = (movement: CashMovement) => {
+      if (!movement.subCategory) {
+          return movement.category === 'OPERATIONAL' ? 'General' : '-';
+      }
+      const normalized = movement.subCategory.trim().toUpperCase();
+      if (normalized === 'PURCHASE' || normalized === 'PURCHASES') return 'Compras';
+      if (normalized === 'PURCHASE_REVERSAL') return 'Reversión Compra';
+      if (normalized === 'GENERAL') return 'General';
+      return movement.subCategory;
+  };
+
+  const formatDescription = (movement: CashMovement) => {
+      const legacyMatch = movement.description.match(/^Compra\s+#([0-9a-f-]+)(?:\s+a\s+(.+))?/i);
+      if (legacyMatch) {
+          const idPrefix = legacyMatch[1].toLowerCase();
+          const linkedPurchase = purchases.find(p => p.id.toLowerCase().startsWith(idPrefix));
+          if (linkedPurchase) {
+              const itemPreview = linkedPurchase.items.slice(0, 2).map(i => `${i.quantity}x ${i.name}`).join(', ');
+              const extraCount = linkedPurchase.items.length > 2 ? ` +${linkedPurchase.items.length - 2} más` : '';
+              return `Compra a ${linkedPurchase.supplierName}${itemPreview ? ` — ${itemPreview}${extraCount}` : ''}`;
+          }
+          if (legacyMatch[2]) return `Compra a ${legacyMatch[2]}`;
+          return 'Compra a Proveedor';
+      }
+      return movement.description;
+  };
   const isManagerOrAdmin = currentUser?.role === 'ADMIN' || currentUser?.role === 'MANAGER';
   const [reconcileModalOpen, setReconcileModalOpen] = useState(false);
   const [targetBankBalance, setTargetBankBalance] = useState('');
@@ -586,9 +613,17 @@ export const CashRegister: React.FC = () => {
                             )}
                         </td>
                         <td className="px-6 py-4 text-sm font-bold text-slate-500">
-                            {movement.subCategory || (movement.category === 'OPERATIONAL' ? 'General' : '-')}
+                            {formatSubCategory(movement) === 'Compras' ? (
+                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-bold bg-amber-50 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300 border border-amber-200 dark:border-amber-800/50">
+                                    Compras
+                                </span>
+                            ) : (
+                                formatSubCategory(movement)
+                            )}
                         </td>
-                        <td className="px-6 py-4 text-sm text-slate-800 dark:text-slate-200 font-medium truncate max-w-[200px]">{movement.description}</td>
+                        <td className="px-6 py-4 text-sm text-slate-800 dark:text-slate-200 font-medium truncate max-w-[280px]" title={formatDescription(movement)}>
+                            {formatDescription(movement)}
+                        </td>
                         <td className={`px-6 py-4 text-right font-bold text-sm ${movement.isZCut ? 'text-indigo-600' : (isExpense || movement.type === 'WITHDRAWAL' ? 'text-red-600' : 'text-emerald-600')}`}>
                             {movement.isZCut ? '---' : `$${movement.amount.toFixed(2)}`}
                         </td>

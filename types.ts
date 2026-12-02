@@ -306,4 +306,5 @@ export interface Purchase {
   total: number;
   status: 'COMPLETED' | 'PENDING';
   notes?: string;
+  paymentChannel?: 'CASH' | 'VIRTUAL' | 'NONE';
 }
