@@ -4,7 +4,7 @@ import {
     User, UserInvite, ActivityLog, PeriodClosure, BusinessSettings, ToastNotification,
     CartItem, UserRole
 } from '../types';
-import { verifyPassword, hashPassword, generateSalt } from '../utils/security';
+import { verifyPassword, hashPassword, generateSalt, constantTimeEqual } from '../utils/security';
 import { verify2FAToken } from '../utils/twoFactor';
 import { pushFullDataToCloud, fetchFullDataFromCloud } from '../services/syncService';
 import { supabase } from '../services/supabaseClient';
@@ -1502,6 +1502,13 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (supabase) {
             supabase.auth.signOut().catch(() => {});
         }
+        try {
+            localStorage.removeItem('currentUser');
+            sessionStorage.removeItem('lumina_locked');
+            sessionStorage.removeItem('lumina_pos_draft');
+        } catch {
+            // ignore storage errors
+        }
         setTimeout(() => {
             setCurrentUser(null);
             setIsAppLocked(false);
@@ -1525,7 +1532,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         if (method === 'SECURITY_QUESTION' && usr.securityAnswerHash) {
             verified = await verifyPassword(payload.trim().toLowerCase(), usr.salt, usr.securityAnswerHash);
         } else if (method === 'CODE' && usr.recoveryCode) {
-            verified = usr.recoveryCode.trim().toUpperCase() === payload.trim().toUpperCase();
+            verified = constantTimeEqual(usr.recoveryCode.trim().toUpperCase(), payload.trim().toUpperCase());
         } else if (method === '2FA' && usr.isTwoFactorEnabled && usr.twoFactorSecret) {
             verified = verify2FAToken(payload, usr.twoFactorSecret);
         }
@@ -1554,7 +1561,7 @@ export const StoreProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     const verifyRecoveryAttempt = (user: string, code: string) => {
         const usr = users.find(u => u.username.toLowerCase() === user.trim().toLowerCase());
         if (!usr || !usr.recoveryCode) return false;
-        return usr.recoveryCode.trim().toUpperCase() === code.trim().toUpperCase();
+        return constantTimeEqual(usr.recoveryCode.trim().toUpperCase(), code.trim().toUpperCase());
     };
 
     const getUserPublicInfo = (username: string) => {

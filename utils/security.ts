@@ -7,6 +7,42 @@ const HASH_LENGTH = 256;
 
 // --- INPUT SANITIZATION (XSS Prevention) ---
 
+// HTML entity escaping (fail-safe XSS prevention for HTML templates)
+export const escapeHtml = (value: unknown): string => {
+  const str = value === null || value === undefined ? '' : String(value);
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+};
+
+// Restrict image URLs strictly to safe raster data URIs or HTTPS URLs (blocks javascript:, data:text/html, SVG XSS)
+export const sanitizeImageUrl = (url?: string | null): string | null => {
+  if (!url || typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (/^data:image\/(png|jpeg|jpg|gif|webp);base64,[A-Za-z0-9+/=]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  if (/^https:\/\/[^\s"'<>]+$/i.test(trimmed)) {
+    return trimmed;
+  }
+  return null;
+};
+
+// Constant-time string equality to prevent timing side-channels on hashes/codes
+export const constantTimeEqual = (a: string, b: string): boolean => {
+  const maxLen = Math.max(a.length, b.length);
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < maxLen; i++) {
+    const ca = i < a.length ? a.charCodeAt(i) : 0;
+    const cb = i < b.length ? b.charCodeAt(i) : 0;
+    diff |= ca ^ cb;
+  }
+  return diff === 0;
+};
+
 // Helper to handle DOMPurify import which can be a factory function or an object depending on the build
 const getSanitizer = () => {
     try {
@@ -18,9 +54,8 @@ const getSanitizer = () => {
         return DOMPurify;
     } catch (e) {
         console.error("Failed to initialize DOMPurify", e);
-        // Return a dummy sanitizer that does nothing in worst case to prevent crash, 
-        // effectively disabling sanitization but keeping app alive.
-        return { sanitize: (s: string) => s };
+        // Fail-closed: escape HTML instead of passing raw input through
+        return { sanitize: (s: string) => escapeHtml(s) };
     }
 };
 
@@ -37,6 +72,8 @@ export const sanitize = (input: string): string => {
  * Recursively sanitizes all string properties in an object or array.
  * Useful for cleaning entire data structures (like imported backups).
  */
+const DANGEROUS_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
 export const sanitizeDataStructure = <T>(data: T): T => {
   if (typeof data === 'string') {
     return sanitize(data) as any;
@@ -47,7 +84,7 @@ export const sanitizeDataStructure = <T>(data: T): T => {
   if (typeof data === 'object' && data !== null) {
     const cleanObj: any = {};
     for (const key in data) {
-      if (Object.prototype.hasOwnProperty.call(data, key)) {
+      if (Object.prototype.hasOwnProperty.call(data, key) && !DANGEROUS_KEYS.has(key)) {
         cleanObj[key] = sanitizeDataStructure((data as any)[key]);
       }
     }
@@ -95,10 +132,10 @@ export const hashPassword = async (password: string, saltHex: string): Promise<s
     .join('');
 };
 
-// Verifies a password against a stored hash and salt
+// Verifies a password against a stored hash and salt using constant-time comparison
 export const verifyPassword = async (password: string, salt: string, storedHash: string): Promise<boolean> => {
   const hash = await hashPassword(password, salt);
-  return hash === storedHash;
+  return constantTimeEqual(hash, storedHash);
 };
 
 // Cryptographically strong random recovery/invite code generator

@@ -37,20 +37,60 @@ const SplashScreen: React.FC = () => {
 };
 
 // Lock Screen Overlay
+const LOCK_MAX_ATTEMPTS = 5;
+const LOCK_COOLDOWN_MS = 30000;
+
 const LockScreen: React.FC = () => {
     const { currentUser, unlockApp, logout, settings } = useStore();
     const [password, setPassword] = useState('');
     const [error, setError] = useState('');
     const [isLoading, setIsLoading] = useState(false);
+    const [failedAttempts, setFailedAttempts] = useState(0);
+    const [cooldownUntil, setCooldownUntil] = useState<number>(0);
+    const [secondsLeft, setSecondsLeft] = useState(0);
+
+    useEffect(() => {
+        if (!cooldownUntil || cooldownUntil <= Date.now()) {
+            setSecondsLeft(0);
+            return;
+        }
+        const updateCountdown = () => {
+            const rem = Math.ceil((cooldownUntil - Date.now()) / 1000);
+            if (rem <= 0) {
+                setSecondsLeft(0);
+                setCooldownUntil(0);
+                setFailedAttempts(0);
+                setError('');
+            } else {
+                setSecondsLeft(rem);
+            }
+        };
+        updateCountdown();
+        const interval = setInterval(updateCountdown, 500);
+        return () => clearInterval(interval);
+    }, [cooldownUntil]);
+
+    const isCoolingDown = secondsLeft > 0;
 
     const handleUnlock = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (isCoolingDown) return;
         setIsLoading(true);
         setError('');
         const success = await unlockApp(password);
         if (!success) {
-            setError('Contraseña incorrecta');
+            const nextAttempts = failedAttempts + 1;
+            setFailedAttempts(nextAttempts);
+            if (nextAttempts >= LOCK_MAX_ATTEMPTS) {
+                setCooldownUntil(Date.now() + LOCK_COOLDOWN_MS);
+                setError('Demasiados intentos fallidos. Espera 30s para reintentar.');
+            } else {
+                setError(`Contraseña incorrecta (${nextAttempts}/${LOCK_MAX_ATTEMPTS})`);
+            }
             setPassword('');
+        } else {
+            setFailedAttempts(0);
+            setCooldownUntil(0);
         }
         setIsLoading(false);
     };
@@ -83,21 +123,22 @@ const LockScreen: React.FC = () => {
                             <input 
                                 type="password" 
                                 autoFocus
+                                disabled={isCoolingDown}
                                 value={password}
                                 onChange={(e) => setPassword(e.target.value)}
-                                className="w-full bg-slate-950/50 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-600 focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
-                                placeholder="Ingresa tu contraseña..."
+                                className="w-full bg-slate-950/50 border border-slate-700 rounded-xl px-4 py-3 text-white placeholder-slate-600 focus:ring-2 focus:ring-indigo-500 outline-none transition-all disabled:opacity-50"
+                                placeholder={isCoolingDown ? `Bloqueado (${secondsLeft}s)...` : 'Ingresa tu contraseña...'}
                             />
                         </div>
                         
-                        {error && <p className="text-red-400 text-xs font-bold text-center animate-pulse">{error}</p>}
+                        {error && <p className="text-red-400 text-xs font-bold text-center animate-pulse">{isCoolingDown ? `Espera ${secondsLeft}s antes de volver a intentar.` : error}</p>}
 
                         <button 
                             type="submit" 
-                            disabled={!password || isLoading}
-                            className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl shadow-lg shadow-indigo-900/50 transition-all flex items-center justify-center gap-2"
+                            disabled={!password || isLoading || isCoolingDown}
+                            className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl shadow-lg shadow-indigo-900/50 transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
                         >
-                            {isLoading ? 'Verificando...' : <>Desbloquear <ArrowRight className="w-4 h-4" /></>}
+                            {isCoolingDown ? `Bloqueado (${secondsLeft}s)` : isLoading ? 'Verificando...' : <>Desbloquear <ArrowRight className="w-4 h-4" /></>}
                         </button>
                     </form>
                 </div>
@@ -218,6 +259,7 @@ const MainApp: React.FC = () => {
     const [visitedViews, setVisitedViews] = useState<Set<AppView>>(() => new Set([AppView.DASHBOARD]));
     const [showSplash, setShowSplash] = useState(true);
     const [privacyMode, setPrivacyMode] = useState(false);
+    const [isBackgroundBlurred, setIsBackgroundBlurred] = useState(false);
 
     useEffect(() => {
         setVisitedViews(prev => {
@@ -243,17 +285,28 @@ const MainApp: React.FC = () => {
         }
     }, [currentUser?.id]);
 
-    // Apply Blur effect for privacy settings
+    // Apply Blur effect for privacy settings when app loses focus or tab hides
     useEffect(() => {
-        if (settings.securityConfig?.blurAppOnBackground) {
-            const handleVisibilityChange = () => {
-                // We rely on CSS blur on the main container based on a class, but React state is safer
-                // This is just a placeholder if we wanted JS-based blur
-            };
-            document.addEventListener("visibilitychange", handleVisibilityChange);
-            return () => document.removeEventListener("visibilitychange", handleVisibilityChange);
+        if (!settings.securityConfig?.blurAppOnBackground) {
+            setIsBackgroundBlurred(false);
+            return;
         }
-    }, [settings.securityConfig]);
+        const handleVisibilityChange = () => {
+            setIsBackgroundBlurred(document.hidden);
+        };
+        const handleWindowBlur = () => setIsBackgroundBlurred(true);
+        const handleWindowFocus = () => {
+            if (!document.hidden) setIsBackgroundBlurred(false);
+        };
+        document.addEventListener('visibilitychange', handleVisibilityChange);
+        window.addEventListener('blur', handleWindowBlur);
+        window.addEventListener('focus', handleWindowFocus);
+        return () => {
+            document.removeEventListener('visibilitychange', handleVisibilityChange);
+            window.removeEventListener('blur', handleWindowBlur);
+            window.removeEventListener('focus', handleWindowFocus);
+        };
+    }, [settings.securityConfig?.blurAppOnBackground]);
 
     const renderKeepAliveViews = () => {
         const role = currentUser?.role || 'CASHIER';
@@ -317,7 +370,7 @@ const MainApp: React.FC = () => {
                 onTogglePrivacy={() => setPrivacyMode(!privacyMode)}
                 onLockApp={manualLockApp}
             />
-            <main className={`min-h-screen pb-20 md:pb-0 transition-all duration-300 ${privacyMode ? 'filter blur-sm brightness-50' : ''}`}>
+            <main className={`min-h-screen pb-20 md:pb-0 transition-all duration-300 ${(privacyMode || isBackgroundBlurred) ? 'filter blur-md brightness-50 select-none' : ''}`}>
                 {renderKeepAliveViews()}
             </main>
             <NotificationSystem />

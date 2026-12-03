@@ -2,6 +2,7 @@
 // ... keep imports
 import { Transaction, BusinessSettings, CashMovement, Order, CartItem, Product } from '../types';
 import { generateEscPosTicket, generateEscPosZReport, generateProductionTicket, generateConsolidatedProduction, generateMonthEndTicket } from './escPosHelper';
+import { escapeHtml, sanitizeImageUrl } from './security';
 
 // ... keep BASE_CSS and PRODUCTION_CSS (unchanged)
 const BASE_CSS = `
@@ -140,6 +141,7 @@ const PRODUCTION_CSS = `
 
 const openPrintWindow = (content: string) => {
     const iframe = document.createElement('iframe');
+    iframe.setAttribute('sandbox', 'allow-modals allow-same-origin');
     iframe.style.position = 'fixed';
     iframe.style.right = '0';
     iframe.style.bottom = '0';
@@ -147,6 +149,10 @@ const openPrintWindow = (content: string) => {
     iframe.style.height = '0';
     iframe.style.border = '0';
     document.body.appendChild(iframe);
+
+    const safeContent = content
+        .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+        .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
 
     const cleanup = () => {
         if (document.body.contains(iframe)) {
@@ -157,7 +163,7 @@ const openPrintWindow = (content: string) => {
     const doc = iframe.contentWindow?.document;
     if (doc) {
         doc.open();
-        doc.write(content);
+        doc.write(safeContent);
         doc.close();
 
         const triggerPrint = () => {
@@ -237,42 +243,43 @@ const generateInvoiceHalf = (type: string, t: Transaction, c: any, settings: Bus
     const emptyRows = Math.max(0, minRows - t.items.length);
     const emptyRowsArray = Array.from({ length: emptyRows });
     
-    const logoHtml = settings.logo 
-        ? `<div class="logo-area"><img src="${settings.logo}" /></div>` 
+    const safeLogo = sanitizeImageUrl(settings.logo);
+    const logoHtml = safeLogo 
+        ? `<div class="logo-area"><img src="${escapeHtml(safeLogo)}" /></div>` 
         : '<div class="logo-area" style="font-size:12px; font-weight:bold; color:#ccc;">SIN LOGO</div>';
 
     return `
     <div class="invoice-panel">
         <div class="header-bar">
             <span class="header-title">NOTA DE VENTA</span>
-            <span class="header-tag">${type}</span>
+            <span class="header-tag">${escapeHtml(type)}</span>
         </div>
         
         <div class="brand-row">
             ${logoHtml}
             <div class="company-info">
-                <div class="company-name">${settings.name}</div>
+                <div class="company-name">${escapeHtml(settings.name)}</div>
                 <div class="company-details">
-                    ${settings.address}<br/>
-                    ${settings.phone} | ${settings.email}
+                    ${escapeHtml(settings.address)}<br/>
+                    ${escapeHtml(settings.phone)} | ${escapeHtml(settings.email)}
                 </div>
             </div>
             <div class="ticket-id-box">
                 <span class="ticket-label">FOLIO</span>
-                <span class="ticket-value">#${t.id}</span>
+                <span class="ticket-value">#${escapeHtml(t.id)}</span>
             </div>
         </div>
         
         <div class="info-grid">
             <div class="info-cell info-label">CLIENTE</div>
-            <div class="info-cell info-value" style="font-weight:800; font-size:13px;">${c?.name || 'Cliente General'}</div>
+            <div class="info-cell info-value" style="font-weight:800; font-size:13px;">${escapeHtml(c?.name || 'Cliente General')}</div>
             <div class="info-cell info-label">FECHA</div>
-            <div class="info-cell info-value" style="justify-content:center;">${new Date(t.date).toLocaleDateString()}</div>
+            <div class="info-cell info-value" style="justify-content:center;">${escapeHtml(new Date(t.date).toLocaleDateString())}</div>
 
             <div class="info-cell info-label">DIRECCIÓN</div>
-            <div class="info-cell info-value">${c?.address || ''}</div>
+            <div class="info-cell info-value">${escapeHtml(c?.address || '')}</div>
             <div class="info-cell info-label">TELÉFONO</div>
-            <div class="info-cell info-value" style="justify-content:center;">${c?.phone || ''}</div>
+            <div class="info-cell info-value" style="justify-content:center;">${escapeHtml(c?.phone || '')}</div>
             
             <div class="info-cell info-label" style="border-bottom:none">OBSERV.</div>
             <div class="info-cell info-value" style="border-bottom:none"></div>
@@ -294,8 +301,8 @@ const generateInvoiceHalf = (type: string, t: Transaction, c: any, settings: Bus
                 <tbody>
                     ${t.items.map(item => `
                         <tr>
-                            <td style="text-align:center; font-family:monospace; font-weight:600;">${item.sku || '---'}</td>
-                            <td>${item.name} ${item.variantName ? `(${item.variantName})` : ''}</td>
+                            <td style="text-align:center; font-family:monospace; font-weight:600;">${escapeHtml(item.sku || '---')}</td>
+                            <td>${escapeHtml(item.name)} ${item.variantName ? `(${escapeHtml(item.variantName)})` : ''}</td>
                             <td class="col-qty" style="font-size:13px;">${item.quantity}</td>
                             <td class="col-price">$${item.price.toFixed(2)}</td>
                             <td class="col-total" style="font-size:13px;">$${(item.price * item.quantity).toFixed(2)}</td>
@@ -372,24 +379,24 @@ export const printOrderInvoice = (order: Order, customer: any, settings: Busines
                     
                     <div class="brand-row">
                         <div class="company-info">
-                            <div class="company-name">${settings.name}</div>
+                            <div class="company-name">${escapeHtml(settings.name)}</div>
                         </div>
                         <div class="ticket-id-box">
                             <span class="ticket-label">FOLIO</span>
-                            <span class="ticket-value">#${order.id}</span>
+                            <span class="ticket-value">#${escapeHtml(order.id)}</span>
                         </div>
                     </div>
                     
                     <div class="info-grid">
                         <div class="info-cell info-label">CLIENTE</div>
-                        <div class="info-cell info-value" style="font-size:14px; font-weight:800;">${order.customerName}</div>
+                        <div class="info-cell info-value" style="font-size:14px; font-weight:800;">${escapeHtml(order.customerName)}</div>
                         <div class="info-cell info-label">FECHA</div>
-                        <div class="info-cell info-value" style="justify-content:center;">${new Date(order.date).toLocaleDateString()}</div>
+                        <div class="info-cell info-value" style="justify-content:center;">${escapeHtml(new Date(order.date).toLocaleDateString())}</div>
 
                         <div class="info-cell info-label">ENTREGA</div>
-                        <div class="info-cell info-value" style="font-weight:800; font-size:13px;">${order.deliveryDate || 'PENDIENTE'}</div>
+                        <div class="info-cell info-value" style="font-weight:800; font-size:13px;">${escapeHtml(order.deliveryDate || 'PENDIENTE')}</div>
                         <div class="info-cell info-label">NOTAS</div>
-                        <div class="info-cell info-value" style="color:#ef4444; font-weight:bold;">${order.notes || '---'}</div>
+                        <div class="info-cell info-value" style="color:#ef4444; font-weight:bold;">${escapeHtml(order.notes || '---')}</div>
                     </div>
 
                     <div class="table-wrapper">
@@ -405,7 +412,7 @@ export const printOrderInvoice = (order: Order, customer: any, settings: Busines
                                 ${order.items.map(item => `
                                     <tr>
                                         <td class="col-qty" style="font-size:16px;">${item.quantity}</td>
-                                        <td style="font-size:13px; font-weight:600;">${item.name}</td>
+                                        <td style="font-size:13px; font-weight:600;">${escapeHtml(item.name)}${item.variantName ? ` (${escapeHtml(item.variantName)})` : ''}</td>
                                         <td style="border:1px solid #ccc;"></td>
                                     </tr>
                                 `).join('')}
@@ -467,8 +474,8 @@ export const printProductionSummary = (
             <td class="col-check"><div class="checkbox"></div></td>
             <td class="col-qty">${item.qty}</td>
             <td class="col-item">
-                <div style="font-weight: 700; font-size: 12px;">${item.name}</div>
-                ${item.variantName ? `<div style="font-size: 10px; color: #64748b;">${item.variantName}</div>` : ''}
+                <div style="font-weight: 700; font-size: 12px;">${escapeHtml(item.name)}</div>
+                ${item.variantName ? `<div style="font-size: 10px; color: #64748b;">${escapeHtml(item.variantName)}</div>` : ''}
             </td>
         </tr>
     `).join('');
@@ -479,12 +486,12 @@ export const printProductionSummary = (
             <div class="order-head">
                 <div style="display:flex; flex-direction:column;">
                     <span class="order-client">
-                        ${order.customerName.length > 20 ? order.customerName.substring(0, 20) + '...' : order.customerName}
+                        ${escapeHtml(order.customerName.length > 20 ? order.customerName.substring(0, 20) + '...' : order.customerName)}
                         ${order.priority === 'HIGH' ? '<span class="order-urgent">!</span>' : ''}
                     </span>
-                    ${order.deliveryDate ? `<span style="font-size:9px; font-weight:normal; opacity:0.9;">📅 ${new Date(order.deliveryDate).toLocaleDateString()}</span>` : ''}
+                    ${order.deliveryDate ? `<span style="font-size:9px; font-weight:normal; opacity:0.9;">📅 ${escapeHtml(new Date(order.deliveryDate).toLocaleDateString())}</span>` : ''}
                 </div>
-                <span class="order-ref">#${order.id.slice(-4)}</span>
+                <span class="order-ref">#${escapeHtml(order.id.slice(-4))}</span>
             </div>
             <div class="order-items">
                 ${order.items.map(item => `
@@ -492,12 +499,12 @@ export const printProductionSummary = (
                         <div class="o-check"></div>
                         <span class="o-qty">${item.quantity}</span>
                         <div class="o-desc">
-                            ${item.name}
-                            ${item.variantName ? `<span class="o-var">(${item.variantName})</span>` : ''}
+                            ${escapeHtml(item.name)}
+                            ${item.variantName ? `<span class="o-var">(${escapeHtml(item.variantName)})</span>` : ''}
                         </div>
                     </div>
                 `).join('')}
-                ${order.notes ? `<div class="o-note">Nota: ${order.notes}</div>` : ''}
+                ${order.notes ? `<div class="o-note">Nota: ${escapeHtml(order.notes)}</div>` : ''}
             </div>
         </div>
     `).join('');
@@ -512,7 +519,7 @@ export const printProductionSummary = (
             <div class="header">
                 <div>
                     <h1>HOJA DE PRODUCCIÓN</h1>
-                    <div class="header-sub">${settings.name}</div>
+                    <div class="header-sub">${escapeHtml(settings.name)}</div>
                 </div>
                 <div class="header-meta">
                     <div>${new Date().toLocaleDateString()}</div>
@@ -698,21 +705,22 @@ export const printThermalTicket = async (
     const change = Math.max(0, paid - transaction.total);
     const showChange = transaction.paymentMethod === 'cash' || paid > transaction.total;
 
+    const safeReceiptLogo = sanitizeImageUrl(settings.receiptLogo);
     const generateTicketBody = (label?: string) => `
         <div class="header">
-            ${label ? `<div style="font-weight:bold; font-size:12px; margin-bottom:5px;">*** ${label} ***</div>` : ''}
-            ${settings.receiptLogo ? `<img src="${settings.receiptLogo}" style="max-width:60%; margin-bottom:5px;">` : ''}
-            ${settings.receiptHeader ? `<div style="font-size:10px; margin-bottom:5px;">${settings.receiptHeader}</div>` : ''}
-            <div class="title">${settings.name}</div>
-            <div>${settings.address}</div>
-            <div>${settings.phone}</div>
+            ${label ? `<div style="font-weight:bold; font-size:12px; margin-bottom:5px;">*** ${escapeHtml(label)} ***</div>` : ''}
+            ${safeReceiptLogo ? `<img src="${escapeHtml(safeReceiptLogo)}" style="max-width:60%; margin-bottom:5px;">` : ''}
+            ${settings.receiptHeader ? `<div style="font-size:10px; margin-bottom:5px;">${escapeHtml(settings.receiptHeader)}</div>` : ''}
+            <div class="title">${escapeHtml(settings.name)}</div>
+            <div>${escapeHtml(settings.address)}</div>
+            <div>${escapeHtml(settings.phone)}</div>
         </div>
         
         <div class="separator"></div>
         
-        <div>Ticket: #${transaction.id}</div>
-        <div>Fecha: ${new Date(transaction.date).toLocaleDateString()} ${new Date(transaction.date).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'})}</div>
-        <div>Cliente: ${customerName}</div>
+        <div>Ticket: #${escapeHtml(transaction.id)}</div>
+        <div>Fecha: ${escapeHtml(new Date(transaction.date).toLocaleDateString())} ${escapeHtml(new Date(transaction.date).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}))}</div>
+        <div>Cliente: ${escapeHtml(customerName)}</div>
         
         <div class="separator"></div>
         
@@ -728,10 +736,10 @@ export const printThermalTicket = async (
                 ${transaction.items.map(item => `
                     <tr>
                         <td class="col-qty">${item.quantity}</td>
-                        <td class="col-desc">${item.name}</td>
+                        <td class="col-desc">${escapeHtml(item.name)}</td>
                         <td class="col-total">$${(item.price * item.quantity).toFixed(2)}</td>
                     </tr>
-                    ${item.variantName ? `<tr><td></td><td class="col-desc" style="font-size:9px; font-style:italic;">  ${item.variantName}</td><td></td></tr>` : ''}
+                    ${item.variantName ? `<tr><td></td><td class="col-desc" style="font-size:9px; font-style:italic;">  ${escapeHtml(item.variantName)}</td><td></td></tr>` : ''}
                 `).join('')}
             </tbody>
         </table>
@@ -749,7 +757,7 @@ export const printThermalTicket = async (
             ` : ''}
         </div>
 
-        <div class="footer">${settings.receiptFooter}</div>
+        <div class="footer">${escapeHtml(settings.receiptFooter)}</div>
     `;
 
     const html = `
@@ -798,14 +806,14 @@ export const printZCutTicket = async (
         <head><style>${TICKET_CSS}</style></head>
         <body>
             <div class="header">
-                ${settings.receiptLogo ? `<img src="${settings.receiptLogo}" style="max-width:50%; margin-bottom:5px;">` : ''}
+                ${sanitizeImageUrl(settings.receiptLogo) ? `<img src="${escapeHtml(sanitizeImageUrl(settings.receiptLogo))}" style="max-width:50%; margin-bottom:5px;">` : ''}
                 
                 <div style="border-top: 2px dashed black; border-bottom: 2px dashed black; padding: 5px 0; margin: 10px 0;">
                     <div class="title" style="font-size: 18px; text-transform: uppercase;">CORTE DE CAJA (Z)</div>
                 </div>
                 
-                <div>${settings.name}</div>
-                <div>${new Date(movement.date).toLocaleString()}</div>
+                <div>${escapeHtml(settings.name)}</div>
+                <div>${escapeHtml(new Date(movement.date).toLocaleString())}</div>
             </div>
             <div class="line"></div>
             
@@ -874,11 +882,11 @@ export const printFinancialReport = (
         </head>
         <body>
             <div class="report-header">
-                ${settings.logo ? `<img src="${settings.logo}" style="max-height:60px; margin-bottom:15px;">` : ''}
+                ${sanitizeImageUrl(settings.logo) ? `<img src="${escapeHtml(sanitizeImageUrl(settings.logo))}" style="max-height:60px; margin-bottom:15px;">` : ''}
                 <h1 class="report-title">Estado Financiero</h1>
                 <div class="report-subtitle">
-                    ${settings.name}<br/>
-                    Periodo: ${startDate.toLocaleDateString()} - ${endDate.toLocaleDateString()}
+                    ${escapeHtml(settings.name)}<br/>
+                    Periodo: ${escapeHtml(startDate.toLocaleDateString())} - ${escapeHtml(endDate.toLocaleDateString())}
                 </div>
             </div>
 
@@ -916,7 +924,7 @@ export const printFinancialReport = (
                         const percent = metrics.totalSales > 0 ? (cat.value / metrics.totalSales) * 100 : 0;
                         return `
                             <tr>
-                                <td>${cat.name}</td>
+                                <td>${escapeHtml(cat.name)}</td>
                                 <td class="amount-col">$${cat.value.toLocaleString('en-US', {minimumFractionDigits: 2})}</td>
                                 <td class="amount-col">${percent.toFixed(1)}%</td>
                             </tr>
@@ -1020,8 +1028,8 @@ export const printMonthEndReportPDF = (
         .footer { text-align: center; margin-top: 50px; font-size: 11px; color: #94a3b8; }
     `;
 
-    // Process Markdown simple to HTML for print
-    const formattedAnalysis = analysisText
+    // Process Markdown simple to HTML for print (escaped first to block XSS!)
+    const formattedAnalysis = escapeHtml(analysisText)
         .replace(/\n/g, '<br/>')
         .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
         .replace(/# (.*?)<br\/>/g, '<h3>$1</h3>')
@@ -1030,13 +1038,13 @@ export const printMonthEndReportPDF = (
     const html = `
         <html>
         <head>
-            <title>Informe Mensual - ${settings.name}</title>
+            <title>Informe Mensual - ${escapeHtml(settings.name)}</title>
             <style>${css}</style>
         </head>
         <body>
             <div class="header">
                 <div class="title">INFORME DE CIERRE MENSUAL</div>
-                <div class="subtitle">${settings.name} | Periodo: ${data.periodStart} - ${data.periodEnd}</div>
+                <div class="subtitle">${escapeHtml(settings.name)} | Periodo: ${escapeHtml(data.periodStart)} - ${escapeHtml(data.periodEnd)}</div>
             </div>
 
             <div class="grid-3">
@@ -1095,7 +1103,7 @@ export const printMonthEndReportPDF = (
                 <tbody>
                     ${topProducts.map(p => `
                         <tr>
-                            <td><strong>${p.name}</strong></td>
+                            <td><strong>${escapeHtml(p.name)}</strong></td>
                             <td style="text-align:center;">${p.qty}</td>
                             <td style="text-align:right;">$${p.total.toLocaleString()}</td>
                         </tr>
