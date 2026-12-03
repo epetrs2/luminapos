@@ -581,9 +581,10 @@ export const shareReceiptViaWhatsApp = async (opts: {
   const docLabel = opts.kind === 'SALE' ? 'Nota de Venta' : 'Orden de Pedido';
   const message = `Hola ${opts.customerName}, te compartimos tu ${docLabel} #${opts.folio.slice(-8)} de ${opts.businessName || 'nuestro negocio'} por $${opts.total.toFixed(2)}.`;
 
-  // 1. Mobile / Web Share Level 2 (attaches the actual JPG file directly to WhatsApp)
+  // 1. Mobile only: Web Share Level 2 (attaches the actual JPG file directly to WhatsApp app)
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || '');
   const nav = navigator as any;
-  if (typeof nav.share === 'function' && typeof nav.canShare === 'function' && nav.canShare({ files: [opts.file] })) {
+  if (isMobile && typeof nav.share === 'function' && typeof nav.canShare === 'function' && nav.canShare({ files: [opts.file] })) {
     try {
       await nav.share({
         title: `${docLabel} #${opts.folio.slice(-8)}`,
@@ -598,7 +599,7 @@ export const shareReceiptViaWhatsApp = async (opts: {
     }
   }
 
-  // 2. Desktop fallback: Download JPG + copy PNG to clipboard (if supported) + open WhatsApp chat
+  // 2. Desktop: Download JPG + copy image to clipboard + open WhatsApp Web directly
   const url = URL.createObjectURL(opts.blob);
   const a = document.createElement('a');
   a.href = url;
@@ -630,11 +631,12 @@ export const shareReceiptViaWhatsApp = async (opts: {
     }
   }
 
-  const digits = (opts.customerPhone || '').replace(/\D/g, '');
-  const waUrl = digits
-    ? `https://wa.me/${digits}?text=${encodeURIComponent(message)}`
-    : `https://wa.me/?text=${encodeURIComponent(message)}`;
-  window.open(waUrl, '_blank', 'noopener,noreferrer');
+  const rawDigits = (opts.customerPhone || '').replace(/\D/g, '');
+  const phone = rawDigits.length === 10 ? `52${rawDigits}` : rawDigits;
+  const waWebUrl = phone
+    ? `https://web.whatsapp.com/send?phone=${phone}&text=${encodeURIComponent(message)}`
+    : `https://web.whatsapp.com/send?text=${encodeURIComponent(message)}`;
+  window.open(waWebUrl, '_blank', 'noopener,noreferrer');
 
   return 'DOWNLOADED_AND_OPENED';
 };
