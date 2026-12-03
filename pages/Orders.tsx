@@ -260,46 +260,214 @@ const SurplusModal = ({ order, onClose, onConfirm }: { order: Order, onClose: ()
     );
 };
 
+const ensureHtml5QrcodeLoaded = (): Promise<any> => {
+    if ((window as any).Html5Qrcode) return Promise.resolve((window as any).Html5Qrcode);
+    return new Promise((resolve, reject) => {
+        const existing = document.querySelector('script[data-qr-fallback="1"]') as HTMLScriptElement | null;
+        if (existing) {
+            existing.addEventListener('load', () => resolve((window as any).Html5Qrcode));
+            existing.addEventListener('error', () => reject(new Error('No se pudo cargar el lector QR.')));
+            return;
+        }
+        const script = document.createElement('script');
+        script.src = 'https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js';
+        script.crossOrigin = 'anonymous';
+        script.referrerPolicy = 'no-referrer';
+        script.setAttribute('data-qr-fallback', '1');
+        script.onload = () => {
+            if ((window as any).Html5Qrcode) resolve((window as any).Html5Qrcode);
+            else reject(new Error('Lector QR no disponible.'));
+        };
+        script.onerror = () => reject(new Error('No se pudo cargar el lector QR. Verifica tu conexión.'));
+        document.head.appendChild(script);
+    });
+};
+
 const QrScannerModal = ({ onClose, onScanSuccess }: { onClose: () => void, onScanSuccess: (id: string) => void }) => {
     const scannerRef = useRef<any>(null);
+    const hasScannedRef = useRef(false);
+    const fileInputRef = useRef<HTMLInputElement>(null);
+    const [status, setStatus] = useState<'loading' | 'scanning' | 'error'>('loading');
+    const [errorMsg, setErrorMsg] = useState('');
+    const [manualCode, setManualCode] = useState('');
+
+    const stopScannerSafe = async () => {
+        const inst = scannerRef.current;
+        if (!inst) return;
+        try {
+            if (inst.isScanning) {
+                await inst.stop();
+            }
+        } catch {
+            // ignore stop errors
+        }
+        try {
+            inst.clear();
+        } catch {
+            // ignore clear errors
+        }
+    };
+
+    const handleDecoded = async (decodedText: string) => {
+        if (hasScannedRef.current) return;
+        hasScannedRef.current = true;
+        try {
+            await stopScannerSafe();
+        } finally {
+            onScanSuccess(decodedText);
+        }
+    };
 
     useEffect(() => {
-        // Initialize HTML5-QRCode
-        const config = { fps: 10, qrbox: { width: 250, height: 250 } };
-        const onScan = (decodedText: string, decodedResult: any) => {
-            // Stop scanning and callback
-            if (scannerRef.current) {
-                scannerRef.current.clear().then(() => {
-                    onScanSuccess(decodedText);
-                }).catch((err: any) => console.error("Failed to clear scanner", err));
+        let isMounted = true;
+        const readerId = 'lumina-qr-reader';
+
+        const startCamera = async () => {
+            try {
+                const Html5QrcodeCtor = await ensureHtml5QrcodeLoaded();
+                if (!isMounted) return;
+
+                const html5QrCode = new Html5QrcodeCtor(readerId, { verbose: false });
+                scannerRef.current = html5QrCode;
+
+                const config = { fps: 10, qrbox: { width: 230, height: 230 }, aspectRatio: 1.0 };
+
+                try {
+                    await html5QrCode.start(
+                        { facingMode: 'environment' },
+                        config,
+                        (text: string) => { handleDecoded(text); },
+                        () => {}
+                    );
+                } catch {
+                    // Fallback for Mac webcams / devices without rear facingMode
+                    const cameras = await Html5QrcodeCtor.getCameras();
+                    if (!isMounted) return;
+                    if (!cameras || cameras.length === 0) {
+                        throw new Error('No se detectó ninguna cámara disponible.');
+                    }
+                    const preferred = cameras.find((c: any) => /back|rear|trasera|environment/i.test(c.label || '')) || cameras[0];
+                    await html5QrCode.start(
+                        preferred.id,
+                        config,
+                        (text: string) => { handleDecoded(text); },
+                        () => {}
+                    );
+                }
+
+                if (isMounted) setStatus('scanning');
+            } catch (err: any) {
+                if (!isMounted) return;
+                const raw = err?.message || String(err || '');
+                if (/NotAllowedError|Permission/i.test(raw)) {
+                    setErrorMsg('Permiso de cámara denegado. Habilita el acceso a la cámara en tu navegador o ingresa el folio abajo.');
+                } else {
+                    setErrorMsg(raw || 'No se pudo iniciar la cámara. Puedes subir una foto del QR o escribir el folio.');
+                }
+                setStatus('error');
             }
         };
 
-        const html5QrcodeScanner = new (window as any).Html5QrcodeScanner(
-            "reader", config, /* verbose= */ false);
-        
-        scannerRef.current = html5QrcodeScanner;
-        html5QrcodeScanner.render(onScan, (err: any) => {/* ignore errors */});
+        startCamera();
 
         return () => {
-            if (scannerRef.current) {
-                try {
-                    scannerRef.current.clear(); 
-                } catch(e) {}
-            }
+            isMounted = false;
+            stopScannerSafe();
         };
     }, []);
 
+    const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        try {
+            const Html5QrcodeCtor = await ensureHtml5QrcodeLoaded();
+            await stopScannerSafe();
+            const fileScanner = new Html5QrcodeCtor('lumina-qr-file-tmp', { verbose: false });
+            const decodedText = await fileScanner.scanFile(file, false);
+            try { fileScanner.clear(); } catch {}
+            handleDecoded(decodedText);
+        } catch {
+            setErrorMsg('No se encontró un código QR legible en la imagen seleccionada.');
+            setStatus('error');
+        } finally {
+            if (fileInputRef.current) fileInputRef.current.value = '';
+        }
+    };
+
+    const handleManualSubmit = (e: React.FormEvent) => {
+        e.preventDefault();
+        if (!manualCode.trim()) return;
+        handleDecoded(manualCode.trim());
+    };
+
     return (
-        <div className="fixed inset-0 bg-black/80 z-[200] flex items-center justify-center p-4">
-            <div className="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl overflow-hidden shadow-2xl relative">
-                <button onClick={onClose} className="absolute top-4 right-4 z-10 bg-black/50 text-white p-2 rounded-full">
-                    <X className="w-6 h-6" />
+        <div className="fixed inset-0 bg-black/80 z-[200] flex items-center justify-center p-4 backdrop-blur-sm">
+            <div className="bg-white dark:bg-slate-900 w-full max-w-md rounded-2xl overflow-hidden shadow-2xl relative border border-slate-200 dark:border-slate-800">
+                <button
+                    onClick={async () => { await stopScannerSafe(); onClose(); }}
+                    className="absolute top-4 right-4 z-10 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 p-2 rounded-full"
+                >
+                    <X className="w-5 h-5" />
                 </button>
-                <div className="p-6 text-center">
-                    <h3 className="text-xl font-bold text-slate-800 dark:text-white mb-2">Escanear Ticket</h3>
-                    <p className="text-sm text-slate-500 mb-4">Apunta la cámara al código QR del pedido.</p>
-                    <div id="reader" className="w-full rounded-xl overflow-hidden"></div>
+                <div className="p-6">
+                    <div className="text-center mb-4">
+                        <h3 className="text-xl font-bold text-slate-800 dark:text-white flex items-center justify-center gap-2">
+                            <QrCode className="w-5 h-5 text-indigo-600" /> Escanear Ticket
+                        </h3>
+                        <p className="text-xs text-slate-500 mt-1">Apunta la cámara al código QR del pedido.</p>
+                    </div>
+
+                    <div className="relative rounded-xl overflow-hidden bg-slate-950 min-h-[260px] flex items-center justify-center">
+                        <div id="lumina-qr-reader" className="w-full" />
+                        <div id="lumina-qr-file-tmp" className="hidden" />
+                        {status === 'loading' && (
+                            <div className="absolute inset-0 flex flex-col items-center justify-center text-white/80 gap-2 bg-slate-950/90">
+                                <Scan className="w-8 h-8 animate-pulse text-emerald-400" />
+                                <span className="text-xs font-bold">Iniciando cámara...</span>
+                            </div>
+                        )}
+                        {status === 'error' && (
+                            <div className="absolute inset-0 flex flex-col items-center justify-center p-5 text-center bg-slate-900/95 text-slate-200">
+                                <AlertCircle className="w-8 h-8 text-orange-400 mb-2" />
+                                <p className="text-xs leading-relaxed mb-3">{errorMsg}</p>
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="mt-4 space-y-3">
+                        <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="image/*"
+                            capture="environment"
+                            className="hidden"
+                            onChange={handleFileUpload}
+                        />
+                        <button
+                            type="button"
+                            onClick={() => fileInputRef.current?.click()}
+                            className="w-full py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 rounded-xl text-xs font-bold transition-colors"
+                        >
+                            Escanear desde foto / galería
+                        </button>
+
+                        <form onSubmit={handleManualSubmit} className="flex gap-2">
+                            <input
+                                type="text"
+                                value={manualCode}
+                                onChange={(e) => setManualCode(e.target.value)}
+                                placeholder="O escribe el folio (#1042)..."
+                                className="flex-1 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm dark:text-white outline-none focus:ring-2 focus:ring-indigo-500"
+                            />
+                            <button
+                                type="submit"
+                                disabled={!manualCode.trim()}
+                                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold"
+                            >
+                                Buscar
+                            </button>
+                        </form>
+                    </div>
                 </div>
             </div>
         </div>
@@ -905,15 +1073,21 @@ export const Orders: React.FC<OrdersProps> = ({ setView }) => {
     // --- SCANNER LOGIC ---
     const handleScanSuccess = (decodedId: string) => {
         setIsScannerOpen(false);
-        const order = orders.find(o => o.id === decodedId);
+        const clean = decodedId.trim().replace(/^#/, '');
+        const cleanLower = clean.toLowerCase();
+        const order = orders.find(o =>
+            o.id === clean ||
+            o.id.toLowerCase() === cleanLower ||
+            (clean.length >= 4 && o.id.toLowerCase().endsWith(cleanLower))
+        );
         
         if (!order) {
-            alert("Pedido no encontrado. Verifica el código QR.");
+            notify("Pedido no encontrado", `No existe ningún pedido con folio "${clean}".`, "error");
             return;
         }
 
         if (order.status === 'COMPLETED') {
-            alert("Este pedido ya fue completado y entregado.");
+            notify("Pedido completado", `El pedido #${order.id} ya fue entregado anteriormente.`, "info");
             return;
         }
 
@@ -1134,7 +1308,7 @@ export const Orders: React.FC<OrdersProps> = ({ setView }) => {
                         <p className="text-slate-500 dark:text-slate-400 mt-1">Gestiona el flujo de trabajo desde la orden hasta la entrega.</p>
                     </div>
                     <div className="flex flex-col md:flex-row w-full md:w-auto gap-2">
-                        {activeTab === 'LIST' && (
+                        {(activeTab === 'LIST' || activeTab === 'PRODUCTION') && (
                             <>
                                 <button
                                     onClick={() => setIsScannerOpen(true)}
