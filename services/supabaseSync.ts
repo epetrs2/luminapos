@@ -220,7 +220,7 @@ export const fetchAllFromSupabase = async (): Promise<SupabaseSnapshot | null> =
     const list = purchItemsByPurch.get(it.purchase_id) || [];
     list.push({
       productId: (it.product_id && productLegacyByUuid.get(it.product_id)) || it.product_id,
-      productName: it.name,
+      name: it.name || 'Artículo',
       variantId: (it.variant_id && variantLegacyByUuid.get(it.variant_id)) || it.variant_id || undefined,
       variantName: it.variant_name || undefined,
       quantity: Number(it.quantity) || 1,

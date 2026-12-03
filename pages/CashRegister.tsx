@@ -37,6 +37,8 @@ export const CashRegister: React.FC = () => {
       const normalized = movement.subCategory.trim().toUpperCase();
       if (normalized === 'PURCHASE' || normalized === 'PURCHASES') return 'Compras';
       if (normalized === 'PURCHASE_REVERSAL') return 'Reversión Compra';
+      if (normalized === 'RECONCILIATION') return 'Cuadre';
+      if (normalized === 'DEBT_PAYMENT') return 'Abono';
       if (normalized === 'GENERAL') return 'General';
       return movement.subCategory;
   };
@@ -601,8 +603,8 @@ export const CashRegister: React.FC = () => {
                       <tr key={movement.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 group">
                         <td className="px-6 py-4 text-sm text-slate-600 dark:text-slate-400 whitespace-nowrap">{new Date(movement.date).toLocaleDateString()} {new Date(movement.date).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</td>
                         <td className="px-6 py-4">
-                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold whitespace-nowrap ${movement.isZCut ? 'bg-indigo-100 text-indigo-700' : movement.type === 'OPEN' ? 'bg-teal-100 text-teal-700' : isExpense ? 'bg-red-100 text-red-700' : isLoan ? 'bg-violet-100 text-violet-700' : isThirdParty ? 'bg-orange-100 text-orange-700' : isEquity ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700'}`}>
-                            {movement.isZCut ? 'CORTE Z' : movement.type === 'OPEN' ? 'APERTURA' : isEquity ? 'APORTE' : isLoan ? 'REEMBOLSO' : isThirdParty ? 'LIQ. 3RO' : movement.type === 'DEPOSIT' ? 'INGRESO' : movement.type === 'WITHDRAWAL' ? 'RETIRO' : 'GASTO'}
+                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold whitespace-nowrap ${movement.isZCut ? 'bg-indigo-100 text-indigo-700' : movement.type === 'OPEN' ? 'bg-teal-100 text-teal-700' : movement.type === 'CLOSE' ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300' : isExpense ? 'bg-red-100 text-red-700' : isLoan ? 'bg-violet-100 text-violet-700' : isThirdParty ? 'bg-orange-100 text-orange-700' : isEquity ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700'}`}>
+                            {movement.isZCut ? 'CORTE Z' : movement.type === 'OPEN' ? 'APERTURA' : movement.type === 'CLOSE' ? 'CUADRE' : isEquity ? 'APORTE' : isLoan ? 'REEMBOLSO' : isThirdParty ? 'LIQ. 3RO' : movement.type === 'DEPOSIT' ? 'INGRESO' : movement.type === 'WITHDRAWAL' ? 'RETIRO' : 'GASTO'}
                           </span>
                         </td>
                         <td className="px-6 py-4">
@@ -624,7 +626,7 @@ export const CashRegister: React.FC = () => {
                         <td className="px-6 py-4 text-sm text-slate-800 dark:text-slate-200 font-medium truncate max-w-[280px]" title={formatDescription(movement)}>
                             {formatDescription(movement)}
                         </td>
-                        <td className={`px-6 py-4 text-right font-bold text-sm ${movement.isZCut ? 'text-indigo-600' : (isExpense || movement.type === 'WITHDRAWAL' ? 'text-red-600' : 'text-emerald-600')}`}>
+                        <td className={`px-6 py-4 text-right font-bold text-sm ${movement.isZCut ? 'text-indigo-600' : movement.type === 'CLOSE' ? 'text-slate-500' : (isExpense || movement.type === 'WITHDRAWAL' ? 'text-red-600' : 'text-emerald-600')}`}>
                             {movement.isZCut ? '---' : `$${movement.amount.toFixed(2)}`}
                         </td>
                         <td className="px-6 py-4 text-center">

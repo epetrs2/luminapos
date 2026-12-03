@@ -1115,7 +1115,7 @@ export const Reports: React.FC = () => {
                         <span className="text-lg font-black text-slate-800 dark:text-white tabular-nums">${distMetrics.income.toFixed(0)}</span>
                     </div>
                     <div className="bg-white dark:bg-slate-900 px-5 py-3.5 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm flex items-center justify-between">
-                        <span className="text-xs font-bold uppercase text-slate-400">Liquidez Disponible</span>
+                        <span className="text-xs font-bold uppercase text-slate-400">Flujo Neto del Periodo</span>
                         <span className="text-lg font-black text-emerald-600 dark:text-emerald-400 tabular-nums">${distMetrics.totalLiquidity.toFixed(0)}</span>
                     </div>
                 </div>
@@ -1205,7 +1205,7 @@ export const Reports: React.FC = () => {
                                 ></div>
                             </div>
                             <p className="text-[10px] text-slate-400 mt-2 relative z-10 tabular-nums">
-                                Incluye {distMetrics.config.investmentPercentage}% base + ahorro en gastos (${distMetrics.expenseSurplus.toFixed(0)}). Liquidez total en caja/banco: ${distMetrics.totalLiquidity.toFixed(0)}.
+                                Incluye {distMetrics.config.investmentPercentage}% base + ahorro en gastos (${distMetrics.expenseSurplus.toFixed(0)}). Flujo neto del periodo: ${distMetrics.totalLiquidity.toFixed(0)}.
                             </p>
                         </div>
                     </div>
