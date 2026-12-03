@@ -2,8 +2,9 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { useStore } from '../components/StoreContext';
 import { Product, CartItem, Transaction, Order } from '../types';
-import { Search, Plus, Trash2, ShoppingCart, User, CreditCard, Banknote, Smartphone, LayoutGrid, List, Truck, Percent, ChevronRight, X, ArrowRight, Minus, CheckCircle, Printer, FileText, PieChart, Wallet, AlertCircle, Scale, Edit2, ClipboardList, Check, AlertTriangle, Clock, ChevronLeft, Copy, Bluetooth, PenTool } from 'lucide-react';
+import { Search, Plus, Trash2, ShoppingCart, User, CreditCard, Banknote, Smartphone, LayoutGrid, List, Truck, Percent, ChevronRight, X, ArrowRight, Minus, CheckCircle, Printer, FileText, PieChart, Wallet, AlertCircle, Scale, Edit2, ClipboardList, Check, AlertTriangle, Clock, ChevronLeft, Copy, Bluetooth, PenTool, Share2 } from 'lucide-react';
 import { printThermalTicket, printInvoice } from '../utils/printService';
+import { generateTransactionReceiptJpg, shareReceiptViaWhatsApp } from '../utils/invoiceImage';
 import { roundCurrency, roundQty } from '../utils/financeHelpers';
 import { SignaturePadModal } from '../components/SignaturePadModal';
 
@@ -924,7 +925,7 @@ export const POS: React.FC = () => {
                                     </button>
                                 )}
 
-                                <div className="grid grid-cols-2 gap-4 w-full mb-6">
+                                <div className="grid grid-cols-2 gap-4 w-full mb-3">
                                     <button onClick={handlePrintTicket} className="flex flex-col items-center justify-center p-4 bg-indigo-50 dark:bg-indigo-900/20 text-indigo-700 dark:text-indigo-300 rounded-xl hover:bg-indigo-100 transition-colors font-bold text-sm gap-2">
                                         <Printer className="w-6 h-6"/> Ticket ({settings.ticketPaperWidth})
                                     </button>
@@ -932,6 +933,36 @@ export const POS: React.FC = () => {
                                         <FileText className="w-6 h-6"/> Nota (Carta)
                                     </button>
                                 </div>
+
+                                <button
+                                    onClick={async () => {
+                                        if (!lastTransaction) return;
+                                        try {
+                                            const cust = customers.find(c => c.id === lastTransaction.customerId);
+                                            const { blob, file } = await generateTransactionReceiptJpg(lastTransaction, cust, settings);
+                                            const mode = await shareReceiptViaWhatsApp({
+                                                file,
+                                                blob,
+                                                customerPhone: cust?.phone,
+                                                customerName: cust?.name || 'Cliente General',
+                                                folio: lastTransaction.id,
+                                                total: lastTransaction.total,
+                                                businessName: settings.name,
+                                                kind: 'SALE'
+                                            });
+                                            if (mode === 'DOWNLOADED_AND_OPENED') {
+                                                notify('Nota JPG lista', 'Se descargó la nota JPG y se copió al portapapeles. Pégala o adjúntala en WhatsApp.', 'success');
+                                            }
+                                        } catch (err: any) {
+                                            if (err?.name !== 'AbortError') {
+                                                notify('Error', 'No se pudo generar la nota JPG.', 'error');
+                                            }
+                                        }
+                                    }}
+                                    className="w-full mb-4 py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl flex items-center justify-center gap-2 transition-colors shadow-sm text-sm"
+                                >
+                                    <Share2 className="w-4 h-4" /> Enviar Nota JPG por WhatsApp
+                                </button>
 
                                 {showCopyBtn && (
                                     <button 

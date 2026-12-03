@@ -22,6 +22,8 @@ export interface BudgetDistributionResult {
     investment: number;
   };
   expenseSurplus: number;
+  opExOverrun: number;
+  investmentWithdrawals: number;
   remainingProfitAvailable: number;
   totalLiquidity: number;
 }
@@ -69,14 +71,27 @@ export const computeBudgetDistribution = (
 
   const income = roundCurrency(Math.max(0, grossSalesDeposits - salesRefundWithdrawals - thirdPartyPayouts));
 
-  const actualOpEx = roundCurrency(
-    relevantMovs
-      .filter(m => m.type === 'EXPENSE')
-      .reduce((sum, m) => sum + (Number(m.amount) || 0), 0)
-  );
+  const rawOpEx = relevantMovs
+    .filter(m => m.type === 'EXPENSE')
+    .reduce((sum, m) => sum + (Number(m.amount) || 0), 0);
+  const purchaseReversals = relevantMovs
+    .filter(
+      m =>
+        m.type === 'DEPOSIT' &&
+        m.category === 'OPERATIONAL' &&
+        (m.subCategory === 'PURCHASE_REVERSAL' || m.subCategory === 'Reversión Compra')
+    )
+    .reduce((sum, m) => sum + (Number(m.amount) || 0), 0);
+  const actualOpEx = roundCurrency(Math.max(0, rawOpEx - purchaseReversals));
+
   const actualProfitTaken = roundCurrency(
     relevantMovs
       .filter(m => m.type === 'WITHDRAWAL' && m.category === 'PROFIT')
+      .reduce((sum, m) => sum + (Number(m.amount) || 0), 0)
+  );
+  const investmentWithdrawals = roundCurrency(
+    relevantMovs
+      .filter(m => m.type === 'WITHDRAWAL' && m.subCategory === 'Retiro Inversión')
       .reduce((sum, m) => sum + (Number(m.amount) || 0), 0)
   );
 
@@ -88,10 +103,20 @@ export const computeBudgetDistribution = (
   const opExOverrun = roundCurrency(Math.max(0, actualOpEx - targetOpEx));
   const profitOverrun = roundCurrency(Math.max(0, actualProfitTaken - targetProfit));
 
-  const remainingProfitAvailable = roundCurrency(Math.max(0, targetProfit - actualProfitTaken));
-  const totalLiquidity = roundCurrency(Math.max(0, income - actualOpEx - actualProfitTaken));
+  const totalLiquidity = roundCurrency(
+    Math.max(0, income - actualOpEx - actualProfitTaken - investmentWithdrawals)
+  );
+  const remainingProfitAvailable = roundCurrency(
+    Math.max(0, Math.min(targetProfit - actualProfitTaken, totalLiquidity))
+  );
   const actualInvestment = roundCurrency(
-    Math.max(0, targetInvestment + expenseSurplus - opExOverrun - profitOverrun)
+    Math.max(
+      0,
+      Math.min(
+        targetInvestment + expenseSurplus - opExOverrun - profitOverrun - investmentWithdrawals,
+        totalLiquidity - remainingProfitAvailable
+      )
+    )
   );
 
   return {
@@ -115,6 +140,8 @@ export const computeBudgetDistribution = (
       investment: safePercent(actualInvestment, targetInvestment),
     },
     expenseSurplus,
+    opExOverrun,
+    investmentWithdrawals,
     remainingProfitAvailable,
     totalLiquidity,
   };

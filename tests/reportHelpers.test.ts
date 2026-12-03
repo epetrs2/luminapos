@@ -89,6 +89,40 @@ describe('computeBudgetDistribution', () => {
     const res = computeBudgetDistribution(movements, defaultConfig, periodStart, periodEnd, '2026-11-15');
     expect(res.income).toBe(2000);
   });
+
+  it('caps remainingProfitAvailable at totalLiquidity when OpEx overrun consumes investment', () => {
+    const config63_27_10: BudgetConfig = {
+      expensesPercentage: 63,
+      profitPercentage: 27,
+      investmentPercentage: 10,
+      cycleType: 'MONTHLY',
+    };
+    const movements: CashMovement[] = [
+      mov({ id: '1', type: 'DEPOSIT', category: 'SALES', amount: 2383 }),
+      mov({ id: '2', type: 'EXPENSE', category: 'OPERATIONAL', amount: 2139 }),
+    ];
+
+    const res = computeBudgetDistribution(movements, config63_27_10, periodStart, periodEnd);
+    expect(res.totalLiquidity).toBe(244);
+    expect(res.actual.investment).toBe(0);
+    expect(res.remainingProfitAvailable).toBe(244);
+    expect(res.opExOverrun).toBeGreaterThan(0);
+  });
+
+  it('reduces actual OpEx when operational purchase reversals exist and tracks Retiro Inversión', () => {
+    const movements: CashMovement[] = [
+      mov({ id: '1', type: 'DEPOSIT', category: 'SALES', amount: 10000 }),
+      mov({ id: '2', type: 'EXPENSE', category: 'OPERATIONAL', amount: 4000 }),
+      mov({ id: '3', type: 'DEPOSIT', category: 'OPERATIONAL', subCategory: 'Reversión Compra', amount: 1000 }),
+      mov({ id: '4', type: 'WITHDRAWAL', category: 'OTHER', subCategory: 'Retiro Inversión', amount: 500 }),
+    ];
+
+    const res = computeBudgetDistribution(movements, defaultConfig, periodStart, periodEnd);
+    expect(res.actual.opEx).toBe(3000);
+    expect(res.investmentWithdrawals).toBe(500);
+    expect(res.totalLiquidity).toBe(6500);
+    expect(res.actual.investment).toBe(4500);
+  });
 });
 
 describe('computeInventoryAudit', () => {

@@ -330,8 +330,9 @@ export const Reports: React.FC = () => {
                   investment: safePercent(savedData.actualInvestment, targetInvestment)
               },
               expenseSurplus: Math.max(0, targetOpEx - savedData.actualOpEx),
-              remainingProfitAvailable: Math.max(0, roundCurrency(targetProfit - savedData.actualProfit)),
+              opExOverrun: Math.max(0, savedData.actualOpEx - targetOpEx),
               totalLiquidity: Math.max(0, roundCurrency(savedData.income - savedData.actualOpEx - savedData.actualProfit)),
+              remainingProfitAvailable: Math.max(0, Math.min(roundCurrency(targetProfit - savedData.actualProfit), Math.max(0, roundCurrency(savedData.income - savedData.actualOpEx - savedData.actualProfit)))),
               config: savedData.config, 
               periodStart: periodDates.start,
               periodEnd: periodDates.end,
@@ -389,6 +390,7 @@ export const Reports: React.FC = () => {
           target: dist.target,
           progressPct: dist.progressPct,
           expenseSurplus: dist.expenseSurplus,
+          opExOverrun: dist.opExOverrun,
           remainingProfitAvailable: dist.remainingProfitAvailable,
           totalLiquidity: dist.totalLiquidity,
           config, 
@@ -458,6 +460,14 @@ export const Reports: React.FC = () => {
           msgs.push({title: 'Exceso de Retiros', desc: `Has retirado más ganancias (${profitRatio.toFixed(1)}%) de las estipuladas. Esto puede descapitalizar el negocio.`, type: 'bad'});
       } else {
           msgs.push({title: 'Retiros Saludables', desc: 'Tus retiros personales están dentro del presupuesto. ¡Excelente disciplina!', type: 'good'});
+      }
+
+      if (distMetrics.opExOverrun > 0 && actual.investment === 0) {
+          msgs.push({
+              title: 'Ahorro Consumido por Sobregasto',
+              desc: `El exceso de $${distMetrics.opExOverrun.toFixed(0)} en gastos consumió el 100% de la meta de inversión y limitó tu disponible real para retiro a $${distMetrics.remainingProfitAvailable.toFixed(0)}.`,
+              type: 'info'
+          });
       }
 
       setAnalysisResult({ status, messages: msgs });
@@ -1099,6 +1109,17 @@ export const Reports: React.FC = () => {
                     )
                 )}
 
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-6">
+                    <div className="bg-white dark:bg-slate-900 px-5 py-3.5 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm flex items-center justify-between">
+                        <span className="text-xs font-bold uppercase text-slate-400">Ingresos Netos del Periodo</span>
+                        <span className="text-lg font-black text-slate-800 dark:text-white tabular-nums">${distMetrics.income.toFixed(0)}</span>
+                    </div>
+                    <div className="bg-white dark:bg-slate-900 px-5 py-3.5 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-sm flex items-center justify-between">
+                        <span className="text-xs font-bold uppercase text-slate-400">Liquidez Disponible</span>
+                        <span className="text-lg font-black text-emerald-600 dark:text-emerald-400 tabular-nums">${distMetrics.totalLiquidity.toFixed(0)}</span>
+                    </div>
+                </div>
+
                 <div className={`grid grid-cols-1 lg:grid-cols-2 gap-8 ${currentPeriodClosure ? 'opacity-75 grayscale-[0.5] pointer-events-none select-none' : ''}`}>
                     {/* Visual Comparison Cards */}
                     <div className="space-y-6">
@@ -1121,6 +1142,11 @@ export const Reports: React.FC = () => {
                             {distMetrics.expenseSurplus > 0 && (
                                 <p className="text-xs text-emerald-600 mt-2 font-bold flex items-center gap-1 tabular-nums">
                                     <CheckCircle2 className="w-3 h-3"/> Ahorro operativo: ${distMetrics.expenseSurplus.toFixed(0)} (Se suma a inversión)
+                                </p>
+                            )}
+                            {distMetrics.opExOverrun > 0 && (
+                                <p className="text-xs text-red-500 mt-2 font-bold flex items-center gap-1 tabular-nums">
+                                    <AlertTriangle className="w-3 h-3"/> Exceso sobre presupuesto: +${distMetrics.opExOverrun.toFixed(0)}
                                 </p>
                             )}
                         </div>
@@ -1146,8 +1172,13 @@ export const Reports: React.FC = () => {
                                 ></div>
                             </div>
                             <p className="text-[11px] text-indigo-600 dark:text-indigo-400 mt-2 font-bold tabular-nums">
-                                Disponible por retirar: ${distMetrics.remainingProfitAvailable.toFixed(0)}
+                                Disponible real por retirar: ${distMetrics.remainingProfitAvailable.toFixed(0)}
                             </p>
+                            {distMetrics.remainingProfitAvailable < Math.max(0, distMetrics.target.profit - distMetrics.actual.profit) && (
+                                <p className="text-[11px] text-amber-600 dark:text-amber-400 mt-1 font-medium tabular-nums">
+                                    Reducido por exceso de gastos (límite teórico: ${Math.max(0, distMetrics.target.profit - distMetrics.actual.profit).toFixed(0)}).
+                                </p>
+                            )}
                         </div>
 
                         {/* Investment/Retained Card */}
@@ -1187,7 +1218,7 @@ export const Reports: React.FC = () => {
                             </div>
                             <h3 className="text-xl font-bold mb-4 relative z-10">Analista Financiero</h3>
                             <p className="text-indigo-200 text-sm mb-6 relative z-10">
-                                Diagnóstico del periodo actual ({distMetrics.periodStart.toLocaleDateString()} - {distMetrics.periodEnd.toLocaleDateString()}).
+                                Diagnóstico del periodo actual ({distMetrics.periodStart.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })} - {distMetrics.periodEnd.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })}).
                             </p>
                             
                             {!analysisResult ? (

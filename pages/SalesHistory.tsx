@@ -1,10 +1,11 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { Search, User, CheckCircle, ShoppingCart, X, CreditCard, Banknote, Smartphone, Package, Trash2, Loader2, AlertTriangle, PieChart, Printer, Mail, DollarSign, Wallet, FileText, Undo2, Check, Plus, Archive, Hash, Calendar, ChevronRight, Filter, ArrowDownWideNarrow, ArrowUpNarrowWide, Clock, Ban, ArrowUp, ArrowDown, Edit2, Save, ToggleLeft, ToggleRight, RefreshCw, RefreshCcw, PenTool } from 'lucide-react';
+import { Search, User, CheckCircle, ShoppingCart, X, CreditCard, Banknote, Smartphone, Package, Trash2, Loader2, AlertTriangle, PieChart, Printer, Mail, DollarSign, Wallet, FileText, Undo2, Check, Plus, Archive, Hash, Calendar, ChevronRight, Filter, ArrowDownWideNarrow, ArrowUpNarrowWide, Clock, Ban, ArrowUp, ArrowDown, Edit2, Save, ToggleLeft, ToggleRight, RefreshCw, RefreshCcw, PenTool, Share2 } from 'lucide-react';
 import { useStore } from '../components/StoreContext';
 import { Transaction, CartItem, Product, DeliverySignature } from '../types';
 import { SignaturePadModal } from '../components/SignaturePadModal';
 import { printInvoice, printThermalTicket } from '../utils/printService';
+import { generateTransactionReceiptJpg, shareReceiptViaWhatsApp } from '../utils/invoiceImage';
 import { getCartItemKey, roundCurrency, roundQty, generateId } from '../utils/financeHelpers';
 
 // ... (Existing PaymentIcon and getPaymentLabel helpers remain unchanged) ...
@@ -634,6 +635,30 @@ const TransactionDetailModal: React.FC<{
       printInvoice(transaction, customer, settings);
   };
 
+  const handleSendWhatsAppJpg = async () => {
+      try {
+          const customer = getCustomer(transaction.customerId);
+          const { blob, file } = await generateTransactionReceiptJpg(transaction, customer, settings);
+          const mode = await shareReceiptViaWhatsApp({
+              file,
+              blob,
+              customerPhone: customer?.phone,
+              customerName: customer?.name || 'Cliente General',
+              folio: transaction.id,
+              total: transaction.total,
+              businessName: settings.name,
+              kind: 'SALE'
+          });
+          if (mode === 'DOWNLOADED_AND_OPENED') {
+              notify('Nota JPG lista', 'Descargada y copiada al portapapeles. Pégala o adjúntala en WhatsApp.', 'success');
+          }
+      } catch (err: any) {
+          if (err?.name !== 'AbortError') {
+              notify('Error', 'No se pudo generar la nota JPG.', 'error');
+          }
+      }
+  };
+
   const handleSendEmail = () => {
       const customer = getCustomer(transaction.customerId);
       const email = customer?.email;
@@ -779,6 +804,7 @@ const TransactionDetailModal: React.FC<{
                        </button>
                    )
                )}
+               <button onClick={handleSendWhatsAppJpg} className="flex-1 md:flex-none flex items-center justify-center gap-2 bg-emerald-600 text-white py-3 px-4 rounded-xl hover:bg-emerald-700 font-bold transition-colors shadow-sm whitespace-nowrap"><Share2 className="w-4 h-4" /> WhatsApp (JPG)</button>
                <button onClick={handleSendEmail} className="flex items-center justify-center gap-2 bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 px-4 py-3 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 transition-colors" title="Enviar por Correo"><Mail className="w-4 h-4" /></button>
           </div>
 

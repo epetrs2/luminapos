@@ -1,9 +1,10 @@
 // ... (imports remain unchanged)
 import React, { useState, useRef, useEffect, useMemo, useCallback } from 'react';
-import { Search, Plus, Clock, CheckCircle, Package, ArrowRight, X, AlertCircle, ShoppingCart, Trash2, Printer, Edit2, Check, AlertTriangle, FileText, ChevronRight, MoreHorizontal, Timer, ListChecks, Filter, CheckSquare, Square, FileEdit, Receipt, GripVertical, User, Save, Minus, Scan, QrCode, Layers, PackagePlus, Play, Phone, Eye, Flame } from 'lucide-react';
+import { Search, Plus, Clock, CheckCircle, Package, ArrowRight, X, AlertCircle, ShoppingCart, Trash2, Printer, Edit2, Check, AlertTriangle, FileText, ChevronRight, MoreHorizontal, Timer, ListChecks, Filter, CheckSquare, Square, FileEdit, Receipt, GripVertical, User, Save, Minus, Scan, QrCode, Layers, PackagePlus, Play, Phone, Eye, Flame, Share2 } from 'lucide-react';
 import { useStore } from '../components/StoreContext';
 import { Order, CartItem, Product, AppView } from '../types';
 import { printOrderInvoice, printProductionSummary, printProductionTicket, printProductionMasterList } from '../utils/printService';
+import { generateOrderReceiptJpg, shareReceiptViaWhatsApp } from '../utils/invoiceImage';
 
 // ... (OrderCard, SurplusModal, QrScannerModal components remain unchanged) ...
 // --- MEMOIZED ORDER CARD ---
@@ -2124,6 +2125,34 @@ export const Orders: React.FC<OrdersProps> = ({ setView }) => {
                                     className="px-4 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 text-slate-700 dark:text-slate-200 rounded-xl font-bold text-xs flex items-center gap-1.5"
                                 >
                                     <Printer className="w-4 h-4" /> Imprimir
+                                </button>
+                                <button
+                                    onClick={async () => {
+                                        try {
+                                            const cust = customers.find(c => c.id === detailOrder.customerId);
+                                            const { blob, file } = await generateOrderReceiptJpg(detailOrder, cust, settings);
+                                            const mode = await shareReceiptViaWhatsApp({
+                                                file,
+                                                blob,
+                                                customerPhone: cust?.phone,
+                                                customerName: detailOrder.customerName || cust?.name || 'Cliente General',
+                                                folio: detailOrder.id,
+                                                total: detailOrder.total,
+                                                businessName: settings.name,
+                                                kind: 'ORDER'
+                                            });
+                                            if (mode === 'DOWNLOADED_AND_OPENED') {
+                                                notify('Nota JPG lista', 'Se descargó la orden en JPG y se copió al portapapeles. Pégala o adjúntala en WhatsApp.', 'success');
+                                            }
+                                        } catch (err: any) {
+                                            if (err?.name !== 'AbortError') {
+                                                notify('Error', 'No se pudo generar la imagen JPG del pedido.', 'error');
+                                            }
+                                        }
+                                    }}
+                                    className="px-4 py-2.5 bg-emerald-50 dark:bg-emerald-900/30 hover:bg-emerald-100 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-xl font-bold text-xs flex items-center gap-1.5"
+                                >
+                                    <Share2 className="w-4 h-4" /> WhatsApp (JPG)
                                 </button>
                                 {detailOrder.status === 'PENDING' && (
                                     <button
